@@ -41,7 +41,11 @@ data class SubfeedState(
     var lastError: String? = null,
     var lastRefusal: String? = null,
     var refusedVersion: Long? = null,
-    var prioritySince: String? = null
+    var prioritySince: String? = null,
+    //List commands applied but not reported yet (id -> the report as JSON): sent again, never applied twice
+    var commandReports: Map<String, String> = mapOf(),
+    //The newest list commands applied here (ids): a second fetch of one never applies it again
+    var handledCommands: List<Long> = listOf()
 ) {
     val firstSyncDone: Boolean get() = backupFile != null && snapshotPosted && subscriptionsPushed && historyPushed && importConfirmed
 

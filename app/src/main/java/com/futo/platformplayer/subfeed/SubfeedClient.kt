@@ -60,5 +60,10 @@ class SubfeedClient(baseUrl: String) {
         const val QUEUE_ADD = "/api/v1/queue/add"
         const val QUEUE_REMOVE = "/api/v1/queue/remove"
         const val PRIORITY_NEW = "/api/v1/priority/new"
+        //List commands (subfeed 0.4.0, CommandApplier)
+        const val LIST_COMMANDS_PENDING = "/api/v1/lists/commands/pending"
+        const val LIST_COMMAND_RESULTS = "/api/v1/lists/commands/results"
+        const val LIST_COMMANDS_UNDO = "/api/v1/lists/commands/undo"
+        const val LIST_STATE = "/api/v1/lists/state"
     }
 }

@@ -387,6 +387,30 @@ class StatePlayer {
 
         onQueueChanged.emit(shouldSwapCurrentItem);
     }
+    //fork: subfeed - list commands from the subfeed server change the live queue, never what plays
+    /** Places a video at [index] of the queue (moving it there if queued), or right after the playing one when null. */
+    fun subfeedPlaceInQueue(video: IPlatformVideo, index: Int?) {
+        synchronized(_queue) {
+            ensureQueueStarted();
+            if (index == null) _queue.addNext(video) else _queue.insertAt(video, index);
+        }
+        onQueueChanged.emit(false);
+    }
+    fun subfeedMoveInQueue(video: IPlatformVideo, index: Int): Boolean {
+        val moved = synchronized(_queue) { _queue.moveTo(video, index) };
+        if (moved)
+            onQueueChanged.emit(false);
+        return moved;
+    }
+    /** The queue becomes exactly [videos]; the playing video keeps playing (unlisted when it isn't among them). */
+    fun subfeedReplaceQueue(videos: List<IPlatformVideo>) {
+        synchronized(_queue) {
+            ensureQueueStarted();
+            _queue.replaceAll(videos);
+        }
+        onQueueChanged.emit(false);
+    }
+    //fork: subfeed end
     /** Clears the queue; a non-empty queue is parked as "Last Queue" first so it can be resumed. */
     fun clearQueue() {
         parkQueue();

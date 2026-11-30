@@ -306,4 +306,79 @@ class PlayQueueTests {
         assertNull(q.peekNext())
         assertNotEquals(true, q.isShuffled)
     }
+
+    //fork: subfeed - exact placement and whole-list replacement (commands from the subfeed server)
+    @Test
+    fun insertAtPlacesAtTheIndexAndKeepsTheCurrentItem() {
+        val q = queue("a", "b", "c", startAt = 1)
+        q.insertAt("x", 0)
+        assertEquals(listOf("x", "a", "b", "c"), q.items)
+        q.insertAt("y", 99)
+        assertEquals(listOf("x", "a", "b", "c", "y"), q.items)
+        q.insertAt("z", 2)
+        assertEquals(listOf("x", "a", "z", "b", "c", "y"), q.items)
+        assertEquals("b", q.current)
+        assertEquals("c", q.peekNext())
+    }
+
+    @Test
+    fun insertAtMovesAnAlreadyQueuedItemInsteadOfDuplicating() {
+        val q = queue("a", "b", "c", startAt = 0)
+        q.insertAt("c", 0)
+        assertEquals(listOf("c", "a", "b"), q.items)
+        assertEquals("a", q.current)
+    }
+
+    @Test
+    fun insertAtListsTheRemovedPlayingItemAgain() {
+        val q = queue("a", "b", "c", startAt = 1)
+        q.remove("b")
+        assertEquals(listOf("a", "c"), q.items)
+        assertEquals("b", q.current)
+        q.insertAt("b", 1)
+        assertEquals(listOf("a", "b", "c"), q.items)
+        assertEquals("b", q.current)
+        assertEquals(1, q.currentIndex)
+        assertEquals("c", q.peekNext())
+    }
+
+    @Test
+    fun moveToMovesAndKeepsWhatPlays() {
+        val q = queue("a", "b", "c", "d", startAt = 1)
+        assertTrue(q.moveTo("a", 3))
+        assertEquals(listOf("b", "c", "d", "a"), q.items)
+        assertEquals("b", q.current)
+        assertTrue(q.moveTo("d", 0))
+        assertEquals(listOf("d", "b", "c", "a"), q.items)
+        assertFalse(q.moveTo("zz", 0))
+    }
+
+    @Test
+    fun moveToWorksInTheShuffledOrder() {
+        val q = queue("a", "b", "c", "d", "e", startAt = 0)
+        q.setShuffle(true)
+        val shown = q.items
+        q.moveTo(shown[4], 1)
+        assertEquals(listOf(shown[0], shown[4], shown[1], shown[2], shown[3]), q.items)
+        assertEquals(setOf("a", "b", "c", "d", "e"), q.items.toSet())
+    }
+
+    @Test
+    fun replaceAllKeepsThePlayingItem() {
+        val q = queue("a", "b", "c", startAt = 1)
+        q.replaceAll(listOf("c", "b", "x"))
+        assertEquals(listOf("c", "b", "x"), q.items)
+        assertEquals("b", q.current)
+        assertEquals("x", q.peekNext())
+        //Not in the new list: it keeps playing, unlisted, and the new list follows it
+        q.replaceAll(listOf("y", "z"))
+        assertEquals(listOf("y", "z"), q.items)
+        assertEquals("b", q.current)
+        assertEquals("y", q.peekNext())
+        assertEquals("y", q.advance())
+        assertEquals(listOf("y", "z"), q.items)
+        q.replaceAll(listOf())
+        assertEquals(listOf<String>(), q.items)
+    }
+    //fork: subfeed end
 }

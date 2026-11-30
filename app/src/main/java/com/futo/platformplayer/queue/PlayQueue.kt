@@ -191,6 +191,63 @@ class PlayQueue<T : Any>(private val keyOf: (T) -> String, private val random: R
         }
     }
 
+    //fork: subfeed - placing at an exact index and replacing the whole list (commands from the subfeed server)
+    /**
+     * Puts an item at [index] of [items] (clamped), moving it there when it is already queued. The playing item that was
+     * removed (still playing, unlisted) is listed again instead of being queued a second time.
+     */
+    fun insertAt(item: T, index: Int) {
+        val key = keyOf(item)
+        val existing = find(item) ?: currentEntry?.takeIf { it.detached && keyOf(it.item) == key }?.also { it.detached = false }
+        val entry = existing?.also { unlink(it) } ?: Entry(item)
+        placeAt(entry, index)
+        if (currentEntry == null)
+            currentEntry = entry
+    }
+
+    /** Moves a queued item to [index] of [items] (clamped). Returns false when it isn't queued. */
+    fun moveTo(item: T, index: Int): Boolean {
+        val entry = find(item) ?: return false
+        unlink(entry)
+        placeAt(entry, index)
+        return true
+    }
+
+    /**
+     * Makes [items] exactly [newItems] (in that order, duplicates dropped), in both orderings. The playing item keeps
+     * playing: listed if it is in the new list, otherwise unlisted in front of the new list.
+     */
+    fun replaceAll(newItems: List<T>) {
+        val byKey = (original + (shuffled ?: listOf())).filter { !it.detached || it === currentEntry }.associateBy { keyOf(it.item) }
+        val seen = hashSetOf<String>()
+        val entries = newItems.filter { seen.add(keyOf(it)) }.map { item ->
+            (byKey[keyOf(item)] ?: Entry(item)).also { it.detached = false }
+        }.toMutableList()
+        val current = currentEntry
+        if (current != null && current !in entries) {
+            current.detached = true
+            entries.add(0, current)
+        }
+        original.clear()
+        original.addAll(entries)
+        shuffled = shuffled?.let { entries.toMutableList() }
+        if (currentEntry == null)
+            currentEntry = entries.firstOrNull()
+    }
+
+    /** Inserts so that the entry ends up at visible [index] (or at the end), in both orderings. */
+    private fun placeAt(entry: Entry<T>, index: Int) {
+        val before = visible().getOrNull(index.coerceAtLeast(0))
+        if (before == null) {
+            original.add(entry)
+            shuffled?.add(entry)
+            return
+        }
+        original.add(original.indexOf(before).coerceAtLeast(0), entry)
+        shuffled?.let { it.add(it.indexOf(before).coerceAtLeast(0), entry) }
+    }
+    //fork: subfeed end
+
     //Removing
     /** Removes an item. The current item keeps playing, unlisted, and what followed it stays next. */
     fun remove(item: T) {

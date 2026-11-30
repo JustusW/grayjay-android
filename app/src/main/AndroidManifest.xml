@@ -64,6 +64,7 @@
         <receiver android:name=".receivers.MediaControlReceiver" />
         <receiver android:name=".receivers.AudioNoisyReceiver" />
         <receiver android:name=".receivers.PlannedNotificationReceiver" />
+        <receiver android:name=".subfeed.CommandUndoReceiver" android:exported="false" /> <!-- fork: subfeed -->
 
         <activity
             android:name=".tv.install.TvDevicesActivity"

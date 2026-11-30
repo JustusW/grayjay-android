@@ -47,6 +47,7 @@ import java.time.format.DateTimeFormatter
  * pull, no reorder, no removal of finished videos, no priority video put into Watch Later; a priority video is a
  * notification only). The one write is the restore from the settings, after the user confirms it
  * (restoreWatchLater, restorePlaylists; SubfeedReadOnlyTests checks that nothing else calls a mutation API).
+ * Ciel's explicit list commands are a separate path (CommandApplier); the bridge only starts and stops it.
  *
  *  - Before anything else, the first time: a full local backup file, then the same content as a snapshot on the server.
  *    A state from a version that sent no playlists yet gets a new backup and a snapshot with them first, once.
@@ -85,6 +86,8 @@ class SubfeedBridge {
     fun onForeground() = guarded("foreground") {
         if (!_started || !refreshConfig())
             return@guarded
+        //Ciel's list commands: fetched now and long-polled while the app is open (CommandApplier, not throttled)
+        context?.let { CommandApplier.instance.onForeground(it) }
         val now = System.currentTimeMillis()
         if (now - _lastForegroundSync < 30_000)
             return@guarded
@@ -92,6 +95,11 @@ class SubfeedBridge {
         scope.launch {
             sync("foreground", interactive = true)
         }
+    }
+
+    /** Called when the app goes to the background (MainActivity.onPause): the command long-poll stops. */
+    fun onBackground() = guarded("background") {
+        CommandApplier.instance.onBackground()
     }
 
     /** The "sync now" button. */
@@ -119,6 +127,12 @@ class SubfeedBridge {
             checkPriority(context.applicationContext)
         } catch (e: Throwable) {
             Logger.w(TAG, "Priority check failed: ${e.message}")
+        }
+        //Ciel's list commands while the app isn't open (the explicit command path, CommandApplier)
+        try {
+            CommandApplier.instance.applyPending(context.applicationContext, 0)
+        } catch (e: Throwable) {
+            Logger.w(TAG, "List commands failed: ${e.message}")
         }
     }
 
