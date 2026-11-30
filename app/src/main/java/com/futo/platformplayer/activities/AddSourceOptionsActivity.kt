@@ -31,7 +31,7 @@ class AddSourceOptionsActivity : AppCompatActivity() {
                 return@let
             }
 
-            val url = if (content.startsWith("https://")) {
+            val url = if (content.startsWith("https://") || content.startsWith("http://")) { //fork: subfeed (plain http plugin servers, e.g. subfeed.wingert.internal)
                 content
             } else if (content.startsWith("grayjay://plugin/")) {
                 content.substring("grayjay://plugin/".length)
@@ -87,9 +87,9 @@ class AddSourceOptionsActivity : AppCompatActivity() {
             val nameInput = SlideUpMenuTextInput(this, "ex. https://yourplugin.com/config.json");
             UISlideOverlays.showOverlay(_overlayContainer, "Enter your url", "Install", {
 
-                val content = nameInput.text;
+                val content = nameInput.text.trim(); //fork: subfeed (a pasted url may carry a newline)
 
-                val url = if (content.startsWith("https://")) {
+                val url = if (content.startsWith("https://") || content.startsWith("http://")) { //fork: subfeed (plain http plugin servers, e.g. subfeed.wingert.internal)
                     content
                 } else if (content.startsWith("grayjay://plugin/")) {
                     content.substring("grayjay://plugin/".length)

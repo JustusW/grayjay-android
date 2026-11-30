@@ -110,6 +110,7 @@ class AddSourceActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         var url = intent.dataString;
+        android.util.Log.i("subfeed", "AddSourceActivity: install page for $url") //fork: subfeed (device reports show the manual path)
         if(url == null)
             UIDialogs.showDialog(this, R.drawable.ic_error, getString(R.string.no_valid_url_provided), null, null,
                 0, UIDialogs.Action(getString(R.string.ok), { finish() }, UIDialogs.ActionStyle.PRIMARY));

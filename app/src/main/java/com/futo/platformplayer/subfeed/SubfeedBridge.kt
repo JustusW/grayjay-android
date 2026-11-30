@@ -48,6 +48,8 @@ import java.time.format.DateTimeFormatter
  * notification only). The one write is the restore from the settings, after the user confirms it
  * (restoreWatchLater, restorePlaylists; SubfeedReadOnlyTests checks that nothing else calls a mutation API).
  * Ciel's explicit list commands are a separate path (CommandApplier); the bridge only starts and stops it.
+ * The subfeed plugin (one plugin, pinned id and key) is installed, updated and enabled by SubfeedPluginInstaller on
+ * every sync round (Justus: zero taps); it never touches another plugin.
  *
  *  - Before anything else, the first time: a full local backup file, then the same content as a snapshot on the server.
  *    A state from a version that sent no playlists yet gets a new backup and a snapshot with them first, once.
@@ -164,6 +166,8 @@ class SubfeedBridge {
         val ctx = context ?: return false
         if (!refreshConfig())
             return false
+        //The subfeed plugin, installed, updated and enabled by itself (never throws, never stops the sync)
+        SubfeedPluginInstaller.ensure(ctx, SubfeedStore.state(ctx).serverUrl)
         try {
             postPlaylistsSnapshotIfDue(ctx)
             if (!firstSync(ctx))

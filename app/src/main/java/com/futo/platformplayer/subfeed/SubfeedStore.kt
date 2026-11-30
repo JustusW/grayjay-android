@@ -45,7 +45,10 @@ data class SubfeedState(
     //List commands applied but not reported yet (id -> the report as JSON): sent again, never applied twice
     var commandReports: Map<String, String> = mapOf(),
     //The newest list commands applied here (ids): a second fetch of one never applies it again
-    var handledCommands: List<Long> = listOf()
+    var handledCommands: List<Long> = listOf(),
+    //The subfeed plugin (SubfeedPluginInstaller): the last round's outcome, and whether the bridge has enabled it once
+    var pluginStatus: String? = null,
+    var pluginAutoEnabled: Boolean = false
 ) {
     val firstSyncDone: Boolean get() = backupFile != null && snapshotPosted && subscriptionsPushed && historyPushed && importConfirmed
 
