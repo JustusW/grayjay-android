@@ -332,6 +332,7 @@ class HomeFragment : MainFragment() {
             lastPager?.let { loadedResult(it.getWindow()) };
         }
 
+        override val hideQueuedItems: Boolean get() = true //fork: subfeed - what is in the play queue is not shown here
         override fun filterResults(results: List<IPlatformContent>): List<IPlatformContent> {
             return results.filter {
                 if(StateMeta.instance.isVideoHidden(it.url))

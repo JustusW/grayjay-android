@@ -322,6 +322,7 @@ class SubscriptionsFeedFragment : MainFragment() {
             }
         }
 
+        override val hideQueuedItems: Boolean get() = true //fork: subfeed - what is in the play queue is not shown here
         override fun filterResults(results: List<IPlatformContent>): List<IPlatformContent> {
             val nowSoon = OffsetDateTime.now().plusMinutes(5);
             val filterGroup = subGroup;

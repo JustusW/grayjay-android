@@ -39,14 +39,17 @@ class SubfeedSettings {
     @FormField(R.string.subfeed_plugin, FieldForm.READONLYTEXT, -1, 5)
     val pluginText: String get() = StateApp.instance.contextOrNull?.let { SubfeedStore.state(it).pluginStatus ?: "not checked yet" } ?: "-"
 
-    @FormField(R.string.subfeed_sync_now, FieldForm.BUTTON, R.string.subfeed_sync_now_description, 6)
+    @FormField(R.string.subfeed_home_only, FieldForm.READONLYTEXT, -1, 6)
+    val homeOnlyText: String get() = StateApp.instance.contextOrNull?.let { SubfeedStore.state(it).homeOnlyStatus ?: "not checked yet" } ?: "-"
+
+    @FormField(R.string.subfeed_sync_now, FieldForm.BUTTON, R.string.subfeed_sync_now_description, 7)
     @FormFieldButton(R.drawable.ic_update)
     fun syncNow() {
         Settings.instance.save()
         SubfeedBridge.instance.syncFromUser()
     }
 
-    @FormField(R.string.subfeed_configure_server, FieldForm.BUTTON, R.string.subfeed_configure_server_description, 7)
+    @FormField(R.string.subfeed_configure_server, FieldForm.BUTTON, R.string.subfeed_configure_server_description, 8)
     @FormFieldButton(R.drawable.ic_link)
     fun configureServer() {
         val context = StateApp.instance.activity ?: return
@@ -68,25 +71,25 @@ class SubfeedSettings {
             }, UIDialogs.ActionStyle.PRIMARY))
     }
 
-    @FormField(R.string.subfeed_restore_server, FieldForm.BUTTON, R.string.subfeed_restore_server_description, 8)
+    @FormField(R.string.subfeed_restore_server, FieldForm.BUTTON, R.string.subfeed_restore_server_description, 9)
     @FormFieldButton(R.drawable.ic_move_up)
     fun restoreFromServer() {
         SubfeedBridge.instance.restoreFromServerWithConfirmation()
     }
 
-    @FormField(R.string.subfeed_restore_local, FieldForm.BUTTON, R.string.subfeed_restore_local_description, 9)
+    @FormField(R.string.subfeed_restore_local, FieldForm.BUTTON, R.string.subfeed_restore_local_description, 10)
     @FormFieldButton(R.drawable.ic_move_up)
     fun restoreFromLocal() {
         SubfeedBridge.instance.restoreFromLocalWithConfirmation()
     }
 
-    @FormField(R.string.subfeed_restore_playlists_server, FieldForm.BUTTON, R.string.subfeed_restore_playlists_server_description, 10)
+    @FormField(R.string.subfeed_restore_playlists_server, FieldForm.BUTTON, R.string.subfeed_restore_playlists_server_description, 11)
     @FormFieldButton(R.drawable.ic_move_up)
     fun restorePlaylistsFromServer() {
         SubfeedBridge.instance.restorePlaylistsFromServerWithConfirmation()
     }
 
-    @FormField(R.string.subfeed_restore_playlists_local, FieldForm.BUTTON, R.string.subfeed_restore_playlists_local_description, 11)
+    @FormField(R.string.subfeed_restore_playlists_local, FieldForm.BUTTON, R.string.subfeed_restore_playlists_local_description, 12)
     @FormFieldButton(R.drawable.ic_move_up)
     fun restorePlaylistsFromLocal() {
         SubfeedBridge.instance.restorePlaylistsFromLocalWithConfirmation()

@@ -155,7 +155,7 @@ abstract class FeedView<TFragment, TResult, TConverted, TPager, TViewHolder> : L
             setLoading(false);
 
             val posBefore = recyclerData.results.size;
-            val filteredResults = filterResults(results);
+            val filteredResults = forkFilterResults(results);
             recyclerData.results.addAll(filteredResults);
             recyclerData.resultsUnfiltered.addAll(results);
             recyclerData.adapter.notifyItemRangeInserted(recyclerData.adapter.childToParentPosition(posBefore), filteredResults.size);
@@ -378,6 +378,11 @@ abstract class FeedView<TFragment, TResult, TConverted, TPager, TViewHolder> : L
         return results as List<TConverted>;
     }
 
+    //fork: subfeed - no Shorts in any feed; Home and Subscriptions also hide what is in the play queue
+    protected open val hideQueuedItems: Boolean get() = false
+    private fun forkFilterResults(results: List<TResult>): List<TConverted> =
+        com.futo.platformplayer.subfeed.SubfeedFeedFilter.apply(filterResults(results), hideQueuedItems, javaClass.simpleName)
+
     open fun reload() {
 
     }
@@ -397,7 +402,7 @@ abstract class FeedView<TFragment, TResult, TConverted, TPager, TViewHolder> : L
         _cache = cache
         recyclerData.results.clear();
         val results = cache.cachePager.getResults();
-        val resultsFiltered = filterResults(results);
+        val resultsFiltered = forkFilterResults(results);
         recyclerData.results.addAll(resultsFiltered);
         recyclerData.adapter.notifyDataSetChanged();
         //insertPagerResults(_cache!!.cachePager.getResults(), false);
@@ -464,7 +469,7 @@ abstract class FeedView<TFragment, TResult, TConverted, TPager, TViewHolder> : L
         recyclerData.results.clear();
         recyclerData.resultsUnfiltered.clear();
         val toAdd = pager.getResults();
-        val filteredResults = filterResults(toAdd);
+        val filteredResults = forkFilterResults(toAdd);
         recyclerData.results.addAll(filteredResults);
         //insertPagerResults(toAdd, true);
         recyclerData.resultsUnfiltered.addAll(toAdd);
@@ -486,7 +491,7 @@ abstract class FeedView<TFragment, TResult, TConverted, TPager, TViewHolder> : L
         if(p is IReplacerPager<*>) {
             p.onReplaced.subscribe(this) { _, newItem ->
                 synchronized(_pagerLock) {
-                    val filtered = filterResults(listOf(newItem as TResult));
+                    val filtered = forkFilterResults(listOf(newItem as TResult));
                     if(filtered.isEmpty())
                         return@subscribe;
                     val newItemConverted = filtered[0];

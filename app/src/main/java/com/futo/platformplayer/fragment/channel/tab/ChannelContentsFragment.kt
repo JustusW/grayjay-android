@@ -122,8 +122,9 @@ class ChannelContentsFragment(private val subType: String? = null) : Fragment(),
         setLoading(false);
         val posBefore = _results.size;
         //val toAdd = it.filter { it is IPlatformVideo }.map { it as IPlatformVideo }
-        _results.addAll(it);
-        _adapterResults?.let { adapterVideo -> adapterVideo.notifyItemRangeInserted(adapterVideo.childToParentPosition(posBefore), it.size); };
+        val page = forkFilter(it) //fork: subfeed - no Shorts
+        _results.addAll(page);
+        _adapterResults?.let { adapterVideo -> adapterVideo.notifyItemRangeInserted(adapterVideo.childToParentPosition(posBefore), page.size); };
     }.exception<Throwable> {
         Logger.w(TAG, "Failed to load next page.", it);
         UIDialogs.showGeneralRetryErrorDialog(requireContext(), it.message ?: "", it, { loadNextPage() });
@@ -343,7 +344,7 @@ class ChannelContentsFragment(private val subType: String? = null) : Fragment(),
         processPagerExceptions(pager);
 
         _results.clear();
-        val toAdd = pager.getResults();
+        val toAdd = forkFilter(pager.getResults()); //fork: subfeed - no Shorts
         _results.addAll(toAdd);
         //insertPagerResults(toAdd, true);
         _adapterResults?.notifyDataSetChanged();
@@ -364,6 +365,11 @@ class ChannelContentsFragment(private val subType: String? = null) : Fragment(),
             _nextPageHandler.run(pager);
         }
     }
+
+    //fork: subfeed - no Shorts in a channel's lists (the channel Shorts tab itself is not shown)
+    private fun forkFilter(items: List<IPlatformContent>): List<IPlatformContent> =
+        if (subType == com.futo.platformplayer.api.media.models.ResultCapabilities.TYPE_SHORTS) items
+        else com.futo.platformplayer.subfeed.SubfeedFeedFilter.apply(items, false, "channel")
 
     private fun setLoading(loading: Boolean) {
         _loading = loading;

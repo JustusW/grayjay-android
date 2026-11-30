@@ -421,7 +421,8 @@ class ChannelFragment : MainFragment() {
                     _fragment.topBar?.assume<NavigationTopBarFragment>()?.setMenuItems(buttons)
 
                     if(plugin != null && plugin.capabilities.hasGetChannelCapabilities) {
-                        if(plugin.getChannelCapabilities()?.types?.contains(ResultCapabilities.TYPE_SHORTS) ?: false &&
+                        //fork: subfeed - no Shorts anywhere: the channel Shorts tab is never added
+                        if(false && plugin.getChannelCapabilities()?.types?.contains(ResultCapabilities.TYPE_SHORTS) ?: false &&
                             !(_viewPager.adapter as ChannelViewPagerAdapter).containsItem(ChannelTab.SHORTS.ordinal.toLong())) {
                             (_viewPager.adapter as ChannelViewPagerAdapter).insert(1, ChannelTab.SHORTS);
                         }

@@ -102,6 +102,7 @@ class SettingsFragment : MainFragment() {
                 Logger.i("SettingsActivity", "Setting [${field.field?.name}] changed, saving");
                 _form.setObjectValues();
                 Settings.instance.save();
+                com.futo.platformplayer.subfeed.SubfeedBridge.instance.onSettingsChanged(); //fork: subfeed (sync switched on or off)
 
                 if(field.descriptor?.id == "app_language") {
                     Logger.i("SettingsActivity", "App language change detected, propogating to shared preferences");
