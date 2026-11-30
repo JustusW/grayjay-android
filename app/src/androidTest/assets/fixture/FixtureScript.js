@@ -107,6 +107,12 @@ source.isContentDetailsUrl = function (url) { return url.startsWith(VIDEO_PREFIX
 
 source.getContentDetails = function (url) {
     const n = videoNumber(url);
+    //"?slow=<ms>": a lookup that takes that long (a slow source, for the subfeed command scenarios)
+    const slow = url.indexOf("slow=") >= 0 ? parseInt(url.substring(url.indexOf("slow=") + 5), 10) : 0;
+    if (slow > 0) {
+        const end = Date.now() + slow;
+        while (Date.now() < end) { }
+    }
     const obj = videoObj(n);
     obj.description = "Fixture video " + pad(n);
     obj.rating = new RatingLikes(10);

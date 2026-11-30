@@ -61,3 +61,26 @@ Feature: Ciel manages my lists through subfeed, at once and without asking
     When Ciel adds "Video 05" to the playlist "Does not exist"
     Then the server lists that command as failed: no playlist "Does not exist"
     And a notification from "Ciel" says "1 failed (no playlist "Does not exist")"
+
+  @subfeed-commands-big
+  Scenario: Ciel replaces the queue with 100 videos the server describes, and they are there within seconds
+    Live on Grayjay 415041: a clear-and-set of 101 YouTube videos showed nothing for minutes (each one was looked up
+    through the YouTube plugin, one after the other). A video the server describes is shown from that at once.
+    Given I am playing a queue of "Video 01", "Video 02", "Video 03" starting at "Video 01"
+    And subfeed is on and listening for Ciel's commands
+    When Ciel replaces the queue with 100 YouTube videos the server describes
+    Then within 10 seconds the queue holds those 100 videos with their titles, channels and thumbnails
+    And "Video 01" kept playing without a break
+    And the server lists every command as applied
+    And the server shows my queue as it is now
+    When I open the queue to see it
+
+  @subfeed-commands-background
+  Scenario: The app goes to the background while a batch is applied, and the batch still completes
+    Going to the background stops only the waiting long-poll; a batch the phone has started is finished and reported.
+    Given subfeed is on and listening for Ciel's commands
+    When Ciel replaces the queue with "Video 01", "Video 02", "Video 03", "Video 04" that the source takes 1500 ms each to look up
+    And the app goes to the background while the phone applies it
+    Then within 60 seconds the parked queue is "Video 01", "Video 02", "Video 03", "Video 04"
+    And the server lists every command as applied
+    And the long-poll did not run again meanwhile

@@ -1,5 +1,7 @@
 package com.futo.platformplayer.e2e.steps
 
+import android.os.SystemClock
+import android.util.Log
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
@@ -23,6 +25,7 @@ import io.cucumber.java.en.When
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -51,6 +54,7 @@ class SubfeedCommandSteps {
     private val posted = mutableListOf<Long>()
     private var playing: Pair<String?, Long>? = null
     private var lastCommand: Long? = null
+    private var bigPostedAt = 0L
 
     //region The server
     private fun call(method: String, path: String, body: JsonElement? = null, admin: Boolean = false): Pair<Int, JsonElement?> {
@@ -192,7 +196,85 @@ class SubfeedCommandSteps {
     }
     //endregion
 
+    @When("Ciel replaces the queue with 100 YouTube videos the server describes")
+    fun cielReplacesTheQueueWith100Videos() {
+        val entries = (1..BIG).map { n ->
+            obj("url" to bigUrl(n), "title" to "Ciel pick $n", "channel" to "Channel ${(n % 7) + 1}", "duration_s" to 60 + n)
+        }
+        bigPostedAt = SystemClock.elapsedRealtime()
+        ciel("list" to "queue", "op" to "clear-and-set", "urls" to JsonArray(entries))
+    }
+
+    @When("^Ciel replaces the queue with ((?:\"[^\"]+\"(?:, )?)+) that the source takes (\\d+) ms each to look up$")
+    fun cielReplacesTheQueueWithSlowLookups(list: String, ms: Int) {
+        //No title: the phone looks each one up through the (fixture) source, which takes [ms] for a "?slow=" URL
+        val urls = quotedNames(list).map { url(it) + "?slow=$ms" }
+        ciel("list" to "queue", "op" to "clear-and-set", "urls" to JsonArray(urls.map { JsonPrimitive(it) }))
+    }
+
+    @When("the app goes to the background while the phone applies it")
+    fun theAppGoesToTheBackgroundWhileThePhoneAppliesIt() {
+        val id = lastCommand!!
+        Wait.until("the phone to fetch command $id", 15_000) {
+            assertTrue("not fetched yet", command(id)["fetched_at"] !is JsonNull)
+        }
+        device.pressHome()
+        Wait.until("the long-poll to stop (the app in the background)", 5_000) { assertTrue(!CommandApplier.instance.looping) }
+        //Still being applied (the lookups take seconds): the old code cancelled it here and never finished it
+        assertEquals("still being applied when the app went to the background", "pending", command(id)["state"]!!.jsonPrimitive.content)
+        Log.i(TAG, "Command #$id: the app went to the background while it was being applied")
+        shot("background-home")
+    }
+
+    private fun parkedQueue(): List<String> =
+        StatePlaylists.instance.getPlaylist(StatePlaylists.LAST_QUEUE_PLAYLIST_ID)?.videos?.map { it.name } ?: listOf()
+
     //region Assert
+    @Then("^within (\\d+) seconds the parked queue is ((?:\"[^\"]+\"(?:, )?)+)$")
+    fun withinSecondsTheParkedQueueIs(seconds: Int, list: String) {
+        val expected = quotedNames(list)
+        Wait.until("the parked queue to be $expected", seconds * 1000L) { assertEquals(expected, parkedQueue()) }
+    }
+
+    @Then("the long-poll did not run again meanwhile")
+    fun theLongPollDidNotRunAgainMeanwhile() {
+        assertTrue("the long-poll runs (the app came back?)", !CommandApplier.instance.looping)
+        val c = command(lastCommand!!)
+        Log.i(TAG, "Command #${lastCommand} fetched ${c["fetched_at"]}, applied ${c["applied_at"]} with the app in the background")
+    }
+
+    @Then("^within (\\d+) seconds the queue holds those 100 videos with their titles, channels and thumbnails$")
+    fun withinSecondsTheQueueHoldsThe100Videos(seconds: Int) {
+        val expected = (1..BIG).map { bigUrl(it) }
+        val deadline = bigPostedAt + seconds * 1000L
+        var queue: List<com.futo.platformplayer.api.media.models.video.IPlatformVideo> = listOf()
+        while (SystemClock.elapsedRealtime() < deadline) {
+            queue = Backdoor.onMain { StatePlayer.instance.getQueue().toList() }
+            if (queue.map { it.url } == expected)
+                break
+            Thread.sleep(50)
+        }
+        val shownAfterMs = SystemClock.elapsedRealtime() - bigPostedAt
+        assertEquals("the queue after ${shownAfterMs} ms", expected, queue.map { it.url })
+        queue.forEachIndexed { i, v ->
+            val n = i + 1
+            assertEquals("Ciel pick $n", v.name)
+            assertEquals("Channel ${(n % 7) + 1}", v.author.name)
+            assertEquals((60 + n).toLong(), v.duration)
+            assertEquals("https://i.ytimg.com/vi/${bigId(n)}/mqdefault.jpg", v.thumbnails.getHQThumbnail())
+        }
+        //The server's own times for the batch: fetched by the phone -> reported applied
+        val c = Wait.until("the report of the clear-and-set") {
+            command(lastCommand!!).also { assertEquals("applied", it["state"]!!.jsonPrimitive.content) }
+        }
+        val timing = "clear-and-set of $BIG described YouTube videos: posted -> in the queue ${shownAfterMs} ms (test clock); " +
+            "server: created ${c["created_at"]?.jsonPrimitive?.content}, fetched ${c["fetched_at"]?.jsonPrimitive?.content}, " +
+            "applied ${c["applied_at"]?.jsonPrimitive?.content}"
+        //In the logcat the run keeps (tag SubfeedCommandSteps)
+        Log.i(TAG, timing)
+        shot("queue-100")
+    }
+
     @Then("^within (\\d+) seconds the queue is ((?:\"[^\"]+\"(?:, )?)+)$")
     fun withinSecondsTheQueueIs(seconds: Int, list: String) {
         val expected = quotedNames(list)
@@ -306,5 +388,9 @@ class SubfeedCommandSteps {
 
     companion object {
         private const val SERVER = "http://subfeed.wingert.internal"
+        private const val TAG = "SubfeedCommandSteps"
+        private const val BIG = 100
+        private fun bigId(n: Int) = "ciel" + n.toString().padStart(7, '0')
+        private fun bigUrl(n: Int) = "https://www.youtube.com/watch?v=" + bigId(n)
     }
 }

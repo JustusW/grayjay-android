@@ -1,5 +1,14 @@
 package com.futo.platformplayer.subfeed
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -194,5 +203,57 @@ object CommandSummary {
             names.size == 1 && !names.first().startsWith("owner") -> names.first().replaceFirstChar { it.uppercase() }
             else -> "subfeed"
         }
+    }
+}
+
+/**
+ * The videos an add / clear-and-set / create brings, in order, without making the phone wait on the network (Ciel's
+ * clear-and-set of 101 videos used to look each one up through the YouTube plugin, one after the other, up to 15 s
+ * each: minutes with nothing to see). Per entry, the first that answers:
+ *  - [whole]: Grayjay's whole object the entry carries (an undo brings back exactly what was removed);
+ *  - [known]: the same video in the library already (the queue, Watch Later, a playlist);
+ *  - [described]: built from what the server says about it (title, channel, duration), at once, no lookup;
+ *  - [lookup]: only an entry without a title is looked up by the source plugin, several at a time (at most
+ *    [concurrency]), each for at most [timeoutMs];
+ *  - [bare]: the bare link when the lookup fails or takes too long.
+ */
+class EntryResolver<V : Any>(
+    private val whole: (JsonObject) -> V?,
+    private val known: (String) -> V?,
+    private val described: (JsonObject) -> V?,
+    private val lookup: suspend (String) -> V?,
+    private val bare: (JsonObject) -> V,
+    private val concurrency: Int = LOOKUP_CONCURRENCY,
+    private val timeoutMs: Long = LOOKUP_TIMEOUT_MS,
+    private val onLookupFailed: (String, Throwable) -> Unit = { _, _ -> }
+) {
+    suspend fun resolve(entries: List<JsonObject>): List<V> = coroutineScope {
+        val permits = Semaphore(concurrency)
+        val slots = entries.map { entry ->
+            val url = SubfeedJson.str(entry, "url") ?: throw CommandFailure("an entry without url")
+            val now = (if (entry["video"] is JsonObject) whole(entry) else null)
+                ?: known(url)
+                ?: (if (SubfeedJson.str(entry, "title") != null) described(entry) else null)
+            if (now != null) CompletableDeferred(now)
+            else async { permits.withPermit { lookupOrNull(url) } ?: bare(entry) }
+        }
+        slots.awaitAll()
+    }
+
+    private suspend fun lookupOrNull(url: String): V? = try {
+        withTimeout(timeoutMs) { lookup(url) }
+    } catch (e: TimeoutCancellationException) {
+        onLookupFailed(url, e)
+        null
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        onLookupFailed(url, e)
+        null
+    }
+
+    companion object {
+        const val LOOKUP_CONCURRENCY = 6
+        const val LOOKUP_TIMEOUT_MS = 8_000L
     }
 }

@@ -28,13 +28,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -68,6 +68,10 @@ class CommandApplier {
     private val applyMutex = Mutex()
     private var _loop: Job? = null
     private var _lastStateHash: Int? = null
+    /** Each command's videos once resolved (command id -> videos), for the process's lifetime; the newest kept. */
+    private val _resolved = object : LinkedHashMap<Long, List<SerializedPlatformVideo>>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, List<SerializedPlatformVideo>>?) = size > RESOLVED_KEPT
+    }
 
     private fun context(fallback: Context? = null): Context? = fallback?.applicationContext ?: StateApp.instance.contextOrNull?.applicationContext
 
@@ -131,12 +135,25 @@ class CommandApplier {
         if (!response.ok)
             throw IllegalStateException("pending commands: HTTP ${response.code} ${response.body.take(200)}")
         val commands = SubfeedJson.items(response.json(), "commands").mapNotNull { ListCommand.parse(it) }
-        return applyMutex.withLock {
-            if (commands.isNotEmpty())
-                applyBatch(ctx, client, commands)
-            uploadStateIfChanged(ctx, client)
-            commands.size
+        //Applying runs in the applier's own scope, not the caller's: the app going to the background cancels only the
+        //waiting long-poll, a batch that has started is finished (and reported). applyMutex and the handled/reported
+        //bookkeeping keep a second fetch of the same commands from applying them twice.
+        val work = scope.async {
+            try {
+                applyMutex.withLock {
+                    if (commands.isNotEmpty())
+                        applyBatch(ctx, client, commands)
+                    uploadStateIfChanged(ctx, client)
+                    commands.size
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Logger.w(TAG, "Commands: applying failed: ${e.javaClass.simpleName}: ${e.message}")
+                throw e
+            }
         }
+        return work.await()
     }
 
     private suspend fun applyBatch(ctx: Context, client: SubfeedClient, commands: List<ListCommand>) {
@@ -211,43 +228,61 @@ class CommandApplier {
     private fun hasLiveQueue(): Boolean = StatePlayer.instance.let { it.currentVideo != null || it.hasQueue }
 
     //region Videos
-    /** The videos an add / clear-and-set / create brings, in order (Grayjay's own object where one is known). */
-    private suspend fun resolveVideos(c: ListCommand): List<SerializedPlatformVideo> = when (c.op) {
-        "add" -> listOf(resolveVideo(c.entry))
-        "clear-and-set", "create" -> c.entries.map { resolveVideo(it) }
-        else -> listOf()
-    }
-
-    private suspend fun resolveVideo(entry: JsonObject): SerializedPlatformVideo {
-        val url = SubfeedJson.str(entry, "url") ?: throw CommandFailure("an entry without url")
-        //Grayjay's whole object (an undo brings back exactly what was removed)
-        if (entry["video"] is JsonObject)
-            SubfeedJson.toVideo(entry)?.let { return it }
-        knownVideo(url)?.let { return it }
-        //Looked up by the source plugin, as Grayjay does for a pasted link
-        try {
-            if (StatePlatform.instance.hasEnabledContentClient(url)) {
-                val details = withTimeout(LOOKUP_TIMEOUT_MS) { StatePlatform.instance.getContentDetails(url).await() }
-                if (details is IPlatformVideo)
-                    return SerializedPlatformVideo.fromVideo(details)
-            }
-        } catch (e: CancellationException) {
-            if (e is kotlinx.coroutines.TimeoutCancellationException) Logger.i(TAG, "Looking up $url timed out") else throw e
-        } catch (e: Throwable) {
-            Logger.i(TAG, "Looking up $url failed: ${e.message}")
+    /**
+     * The videos an add / clear-and-set / create brings, in order (Grayjay's own object where one is known; what the
+     * server says about a video at once; a plugin lookup only for an entry without a title, several at a time). Kept
+     * per command for the process's lifetime: a batch applied again (an interruption) does not look anything up again.
+     */
+    private suspend fun resolveVideos(c: ListCommand): List<SerializedPlatformVideo> {
+        val entries = when (c.op) {
+            "add" -> listOf(c.entry)
+            "clear-and-set", "create" -> c.entries
+            else -> return listOf()
         }
-        //What the server knows (title, channel, duration), else the bare link
-        return SubfeedJson.toVideo(entry) ?: SubfeedJson.toVideo(JsonObject(entry + mapOf("title" to JsonPrimitive(url))))!!
+        synchronized(_resolved) { _resolved[c.id] }?.let { return it }
+        val library = lazy { libraryIndex() }
+        val videos = EntryResolver(
+            whole = { SubfeedJson.toVideo(it) },
+            known = { library.value[SubfeedUrls.normalize(it)] },
+            described = { SubfeedJson.toVideo(withThumbnail(it)) },
+            lookup = { url -> lookUp(url) },
+            bare = { SubfeedJson.toVideo(withThumbnail(it)) ?: SubfeedJson.toVideo(JsonObject(withThumbnail(it) + mapOf("title" to JsonPrimitive(SubfeedJson.str(it, "url")!!))))!! },
+            onLookupFailed = { url, e ->
+                if (e is kotlinx.coroutines.TimeoutCancellationException) Logger.i(TAG, "Looking up $url timed out")
+                else Logger.i(TAG, "Looking up $url failed: ${e.message}")
+            }
+        ).resolve(entries)
+        synchronized(_resolved) { _resolved[c.id] = videos }
+        return videos
     }
 
-    /** The same video somewhere in the library already (the queue, Watch Later, a playlist). */
-    private fun knownVideo(url: String): SerializedPlatformVideo? {
-        val key = SubfeedUrls.normalize(url)
-        StatePlayer.instance.getQueue().firstOrNull { SubfeedUrls.normalize(it.url) == key }?.let { return SerializedPlatformVideo.fromVideo(it) }
-        StatePlaylists.instance.getWatchLater().firstOrNull { SubfeedUrls.normalize(it.url) == key }?.let { return it }
+    /** Looked up by the source plugin, as Grayjay does for a pasted link; null when no source knows the URL. */
+    private suspend fun lookUp(url: String): SerializedPlatformVideo? {
+        if (!StatePlatform.instance.hasEnabledContentClient(url))
+            return null
+        val details = StatePlatform.instance.getContentDetails(url).await()
+        return if (details is IPlatformVideo) SerializedPlatformVideo.fromVideo(details) else null
+    }
+
+    /** A YouTube entry without a thumbnail gets the one derived from its id (no lookup), so it doesn't look empty. */
+    private fun withThumbnail(entry: JsonObject): JsonObject {
+        if (SubfeedJson.str(entry, "thumbnail") != null)
+            return entry
+        val thumbnail = SubfeedJson.str(entry, "url")?.let { SubfeedUrls.thumbnail(it) } ?: return entry
+        return JsonObject(entry + mapOf("thumbnail" to JsonPrimitive(thumbnail)))
+    }
+
+    /** The videos in the library already (the queue, Watch Later, the playlists; the first one found per URL). */
+    private fun libraryIndex(): Map<String, SerializedPlatformVideo> {
+        val index = HashMap<String, SerializedPlatformVideo>()
+        for (v in StatePlayer.instance.getQueue())
+            index.putIfAbsent(SubfeedUrls.normalize(v.url), SerializedPlatformVideo.fromVideo(v))
+        for (v in StatePlaylists.instance.getWatchLater())
+            index.putIfAbsent(SubfeedUrls.normalize(v.url), v)
         for (p in StatePlaylists.instance.getPlaylists())
-            p.videos.firstOrNull { SubfeedUrls.normalize(it.url) == key }?.let { return it }
-        return null
+            for (v in p.videos)
+                index.putIfAbsent(SubfeedUrls.normalize(v.url), v)
+        return index
     }
 
     private val edit = ListEdit<SerializedPlatformVideo>({ SubfeedUrls.normalize(it.url) }, { SubfeedJson.video(it) })
@@ -500,7 +535,7 @@ class CommandApplier {
         const val LONG_POLL_S = 50
         private const val MIN_BACKOFF_MS = 2_000L
         private const val MAX_BACKOFF_MS = 60_000L
-        private const val LOOKUP_TIMEOUT_MS = 15_000L
+        private const val RESOLVED_KEPT = 200
         const val CHANNEL = "subfeedCommands"
         const val NOTIFICATION_BASE = 79000
         private const val HANDLED_KEPT = 500

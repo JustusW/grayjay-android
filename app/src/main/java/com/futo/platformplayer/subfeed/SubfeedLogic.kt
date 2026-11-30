@@ -144,6 +144,9 @@ object SubfeedUrls {
     }
 
     fun normalize(url: String): String = videoId(url)?.let { "https://www.youtube.com/watch?v=$it" } ?: url.trim()
+
+    /** A YouTube video's thumbnail, derived from its id as the subfeed plugin does (no lookup); null for other URLs. */
+    fun thumbnail(url: String): String? = videoId(url)?.let { "https://i.ytimg.com/vi/$it/mqdefault.jpg" }
 }
 
 /** POST /queue/import in parts: (offset, urls) each, the last one final. Always at least one part (an empty list too). */
