@@ -201,6 +201,16 @@ class VideoDetailView : ConstraintLayout {
 
     private var _url: String? = null;
     private var _playWhenReady = true;
+    //fork: queue-persist - the restored queue's video waits paused for the user: until it plays, a load error (e.g.
+    //no network yet after a reboot) shows the error instead of skipping (and autoplaying) through the queue
+    private var _restoredWaiting = false;
+    private fun nextVideoAfterError(): Boolean {
+        if (_restoredWaiting) {
+            Log.i(TAG, "Load error on the restored queue's video: not skipping to the next one");
+            return false;
+        }
+        return nextVideo();
+    }
     private var _searchVideo: IPlatformVideo? = null;
     var video: IPlatformVideoDetails? = null
         private set;
@@ -687,6 +697,9 @@ class VideoDetailView : ConstraintLayout {
                 handlePlayChanged(it);
             }
             if (!it) com.futo.platformplayer.subfeed.SubfeedBridge.instance.onPlaybackPaused(); //fork: subfeed
+            //fork: queue-persist
+            if (it) _restoredWaiting = false;
+            else StatePlayer.instance.savePlaybackPosition();
         };
 
         onShouldEnterPictureInPictureChanged.subscribe {
@@ -1153,7 +1166,7 @@ class VideoDetailView : ConstraintLayout {
         if(video == null) {
             val t = (lastPositionMilliseconds / 1000.0f).roundToLong();
             if(_searchVideo != null && !wasLoginCall)
-                setVideoOverview(_searchVideo!!, true, t);
+                setVideoOverview(_searchVideo!!, true, t, playWhenReady = _playWhenReady);
             else if(_url != null && !wasLoginCall)
                 setVideo(_url!!, t, _playWhenReady);
         }
@@ -1187,6 +1200,7 @@ class VideoDetailView : ConstraintLayout {
         Logger.v(TAG, "onPause");
 
         _onPauseCalled = true;
+        StatePlayer.instance.savePlaybackPosition(); //fork: queue-persist
         _taskLoadVideo.cancel();
 
         if(StateCasting.instance.isCasting)
@@ -1300,6 +1314,7 @@ class VideoDetailView : ConstraintLayout {
         video = null;
         cleanupPlaybackTracker();
         clearChapters()
+        _restoredWaiting = false; //fork: queue-persist
         _url = url;
         _videoResumePositionMilliseconds = resumeSeconds * 1000;
         _rating.visibility = View.GONE;
@@ -1324,7 +1339,7 @@ class VideoDetailView : ConstraintLayout {
 
         switchToMainContentUnlessQueue();
     }
-    fun setVideoOverview(video: IPlatformVideo, fetch: Boolean = true, resumeSeconds: Long = 0, bypassSameVideoCheck: Boolean = false) {
+    fun setVideoOverview(video: IPlatformVideo, fetch: Boolean = true, resumeSeconds: Long = 0, bypassSameVideoCheck: Boolean = false, playWhenReady: Boolean = true) {
         Logger.i(TAG, "setVideoOverview")
 
         if(!bypassSameVideoCheck && this.video?.url == video.url)
@@ -1350,6 +1365,8 @@ class VideoDetailView : ConstraintLayout {
             return;
         }
 
+        _playWhenReady = playWhenReady;
+        _restoredWaiting = !playWhenReady; //fork: queue-persist
         val cachedVideo = StateDownloads.instance.getCachedVideo(video.id);
         if(cachedVideo != null) {
             setVideoDetails(cachedVideo, true);
@@ -1396,7 +1413,6 @@ class VideoDetailView : ConstraintLayout {
         _commentsList.clear();
         _platform.setPlatformFromClientID(video.id.pluginId);
         _subTitle.text = subTitleSegments.joinToString(" • ");
-        _playWhenReady = true;
         if(video.author.subscribers != null) {
             _channelMeta.text = if((video.author.subscribers ?: 0) > 0) video.author.subscribers!!.toHumanNumber() + " " + context.getString(R.string.subscribers)else "";
             (_channelName.layoutParams as MarginLayoutParams).setMargins(0, (DP_5 * -1).toInt(), 0, 0);
@@ -2893,7 +2909,7 @@ class VideoDetailView : ConstraintLayout {
     }
 
     private fun handleUnavailableVideo(msg: String? = null) {
-        if (!nextVideo()) {
+        if (!nextVideoAfterError()) {
             if(video?.datetime == null || video?.datetime!! < OffsetDateTime.now().minusHours(1))
                 UIDialogs.showDialog(context, R.drawable.ic_lock, context.getString(R.string.unavailable_video), msg ?: context.getString(R.string.this_video_is_unavailable), null, 0,
                     UIDialogs.Action(context.getString(R.string.back), {
@@ -3351,6 +3367,9 @@ class VideoDetailView : ConstraintLayout {
         _liveChat?.setVideoPosition(lastPositionMilliseconds);
 
         val v = video ?: return;
+        //fork: queue-persist - where the playing video is, so a restored queue continues there
+        if (updateHistory && v !is TutorialFragment.TutorialVideo)
+            StatePlayer.instance.notePlaybackPosition(v.url, positionMilliseconds);
         val currentTime = System.currentTimeMillis();
         if (updateHistory && (_lastPositionSaveTime == -1L || currentTime - _lastPositionSaveTime > 5000)) {
             if (v !is TutorialFragment.TutorialVideo) {
@@ -3511,7 +3530,7 @@ class VideoDetailView : ConstraintLayout {
         .exception<NoPlatformClientException> {
             Logger.w(TAG, "exception<NoPlatformClientException>", it)
 
-            if (!nextVideo()) {
+            if (!nextVideoAfterError()) {
                 UIDialogs.showDialog(context,
                     R.drawable.ic_sources,
                     "No source enabled to support this video\n(${_url})", null, null,
@@ -3550,7 +3569,7 @@ class VideoDetailView : ConstraintLayout {
         .exception<ContentNotAvailableYetException> {
             Logger.w(TAG, "exception<ContentNotAvailableYetException>", it)
 
-            if (!nextVideo()) {
+            if (!nextVideoAfterError()) {
                 UIDialogs.showSingleButtonDialog(context,
                     R.drawable.ic_schedule,
                     "Video is available in ${it.availableWhen}.",
@@ -3562,7 +3581,7 @@ class VideoDetailView : ConstraintLayout {
         .exception<ScriptImplementationException> {
             Logger.w(TAG, "exception<ScriptImplementationException>", it)
 
-            if (!nextVideo()) {
+            if (!nextVideoAfterError()) {
                 UIDialogs.showGeneralRetryErrorDialog(context, context.getString(R.string.failed_to_load_video_scriptimplementationexception), it, ::fetchVideo, null, fragment);
             } else {
                 StateAnnouncement.instance.registerAnnouncement(video?.id?.value + "_Q_INVALIDVIDEO", context.getString(R.string.invalid_video), context.getString(
@@ -3572,7 +3591,7 @@ class VideoDetailView : ConstraintLayout {
         .exception<ScriptAgeException> {
             Logger.w(TAG, "exception<ScriptAgeException>", it)
 
-            if (!nextVideo()) {
+            if (!nextVideoAfterError()) {
                 UIDialogs.showDialog(context,
                     R.drawable.ic_lock,
                     "Age restricted video",
@@ -3605,7 +3624,7 @@ class VideoDetailView : ConstraintLayout {
         .exception<Throwable> {
             Logger.w(ChannelFragment.TAG, "Failed to load video.", it);
 
-            if(!(it.message?.contains("Unable to resolve host") ?: false && nextVideo())){
+            if(!(it.message?.contains("Unable to resolve host") ?: false && nextVideoAfterError())){
                 handleErrorOrCall {
                     _retryCount = 0;
                     _retryJob?.cancel();
@@ -3649,7 +3668,7 @@ class VideoDetailView : ConstraintLayout {
             }
             _liveTryJob?.cancel();
             _liveTryJob = null;
-        } else if (isConnected && nextVideo()) {
+        } else if (isConnected && nextVideoAfterError()) {
             Log.i(TAG, "handleErrorOrCall retries failed, is connected, skipped to next video");
         } else {
             Log.i(TAG, "handleErrorOrCall retries failed, no video to skip to, called action");

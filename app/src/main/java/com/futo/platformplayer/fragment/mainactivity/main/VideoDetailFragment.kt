@@ -32,6 +32,7 @@ import com.futo.platformplayer.constructs.Event0
 import com.futo.platformplayer.constructs.Event1
 import com.futo.platformplayer.logging.Logger
 import com.futo.platformplayer.models.PlatformVideoWithTime
+import com.futo.platformplayer.models.RestoredQueueVideo
 import com.futo.platformplayer.models.UrlVideoWithTime
 import com.futo.platformplayer.states.StatePlayer
 import com.futo.platformplayer.views.containers.SingleViewTouchableMotionLayout
@@ -267,6 +268,9 @@ class VideoDetailFragment() : MainFragment() {
             _viewDetail?.setVideoOverview(parameter);
         else if(parameter is PlatformVideoWithTime)
             _viewDetail?.setVideoOverview(parameter.video, true, parameter.time);
+        //fork: queue-persist - the restored queue's video waits paused at its position
+        else if(parameter is RestoredQueueVideo)
+            _viewDetail?.setVideoOverview(parameter.video, true, parameter.timeSeconds, playWhenReady = false);
         else if (parameter is UrlVideoWithTime) {
             if (_viewDetail == null) {
                 _loadUrlOnCreate = parameter;

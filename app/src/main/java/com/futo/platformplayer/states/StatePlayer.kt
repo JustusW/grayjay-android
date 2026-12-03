@@ -25,9 +25,14 @@ import com.futo.platformplayer.constructs.Event0
 import com.futo.platformplayer.constructs.Event1
 import com.futo.platformplayer.logging.Logger
 import com.futo.platformplayer.models.Playlist
+import com.futo.platformplayer.models.RestoredQueueVideo
 import com.futo.platformplayer.queue.PlayQueue
+import com.futo.platformplayer.queue.QueuePosition
+import com.futo.platformplayer.queue.QueueSnapshot
 import com.futo.platformplayer.services.MediaPlaybackService
 import com.futo.platformplayer.stores.FragmentedStorage
+import com.futo.platformplayer.stores.QueuePositionStorage
+import com.futo.platformplayer.stores.QueueSnapshotStorage
 import com.futo.platformplayer.stores.QueueStorage
 import com.futo.platformplayer.video.PlayerManager
 import com.google.common.collect.Iterables
@@ -98,6 +103,12 @@ class StatePlayer {
     private var _queueName: String? = null;
     private var _queueRemoveOnFinish = false;
     private val _queueStorage = FragmentedStorage.get<QueueStorage>();
+    private val _snapshotStorage = FragmentedStorage.get<QueueSnapshotStorage>();
+    private val _positionStorage = FragmentedStorage.get<QueuePositionStorage>();
+    private var _positionSavedAt = 0L;
+    private var _positionDirty = false;
+    /** The video of the queue restored on start, until the main screen puts it (paused) into the mini-player. */
+    private var _restoredVideo: RestoredQueueVideo? = null;
     var queueFocused : Boolean = false
         private set;
     val queueRepeat: Boolean get() = synchronized(_queue) { _queue.repeat };
@@ -132,7 +143,7 @@ class StatePlayer {
         onQueueChanged.subscribe {
             persistLiveQueue()
         }
-        parkQueueFromLastRun()
+        restoreQueueFromLastRun()
     }
 
     fun setCurrentlyPlaying(video: IPlatformVideo?) {
@@ -440,13 +451,72 @@ class StatePlayer {
         park(videos.map { SerializedPlatformVideo.fromVideo(it) }, index);
     }
 
-    //A queue that was still live when the app last stopped (killed, or the activity destroyed) is parked on start
-    private fun parkQueueFromLastRun() {
-        val videos = _queueStorage.liveVideos;
-        if (videos.isEmpty())
+    //The queue that was live when the app last stopped (killed, rebooted, updated) is live again on start, as it was.
+    //Nothing is emitted: a restore is not a change (no navigation, no autoplay, nothing reported as changed).
+    private fun restoreQueueFromLastRun() {
+        try {
+            var snapshot = _snapshotStorage.snapshot;
+            //418045 and older kept the live queue in QueueStorage: taken over once
+            if (_queueStorage.liveVideos.isNotEmpty()) {
+                if (snapshot.isEmpty)
+                    snapshot = QueueSnapshot(_queueStorage.liveVideos, _queueStorage.liveIndex);
+                _queueStorage.liveVideos = listOf();
+                _queueStorage.liveIndex = -1;
+                _queueStorage.save();
+                _snapshotStorage.snapshot = snapshot;
+                _snapshotStorage.save();
+            }
+            if (snapshot.isEmpty)
+                return;
+
+            val current = synchronized(_queue) {
+                val current = snapshot.restoreInto(_queue) { it };
+                setQueueType(snapshot.type ?: TYPE_QUEUE);
+                _queueName = snapshot.name;
+                _currentPlaylistId = snapshot.playlistId;
+                current
+            } ?: return;
+            currentVideo = current;
+            val positionMs = _positionStorage.position.positionFor(current.url);
+            _restoredVideo = RestoredQueueVideo(current, positionMs / 1000);
+            Log.i(TAG, "Restored the queue of the last run: ${queueSize} videos, current #${getQueueProgress()} ${current.url} at ${positionMs / 1000}s (type ${_queueType}).");
+        }
+        catch (e: Throwable) {
+            Log.e(TAG, "Failed to restore the queue of the last run", e);
+            synchronized(_queue) { _queue.clear(); }
+            currentVideo = null;
+            _restoredVideo = null;
+        }
+    }
+
+    /** The restored queue's video to show paused in the mini-player, once (null when nothing was restored or it was shown). */
+    fun takeRestoredVideo(): RestoredQueueVideo? {
+        val restored = _restoredVideo;
+        _restoredVideo = null;
+        if (restored == null || getCurrentQueueItem(false)?.url != restored.video.url)
+            return null;
+        return restored;
+    }
+
+    /** Playback progress of the video at [url]; saved at most every few seconds (and by [savePlaybackPosition]). */
+    fun notePlaybackPosition(url: String?, positionMs: Long) {
+        if (url == null || positionMs < 0)
             return;
-        Logger.i(TAG, "Parking queue from the last run: ${videos.size} videos.");
-        park(videos, _queueStorage.liveIndex);
+        val position = _positionStorage.position;
+        if (position.url == url && position.positionMs == positionMs)
+            return;
+        _positionStorage.position = QueuePosition(url, positionMs);
+        _positionDirty = true;
+        if (System.currentTimeMillis() - _positionSavedAt >= POSITION_SAVE_INTERVAL_MS)
+            savePlaybackPosition();
+    }
+    /** Saves the noted position now if it changed (the player pausing, the app going to the background). */
+    fun savePlaybackPosition() {
+        if (!_positionDirty)
+            return;
+        _positionDirty = false;
+        _positionSavedAt = System.currentTimeMillis();
+        _positionStorage.save();
     }
 
     private fun park(videos: List<SerializedPlatformVideo>, index: Int) {
@@ -460,8 +530,6 @@ class StatePlayer {
             //Device-local, so not synced
             StatePlaylists.instance.createOrUpdatePlaylist(playlist, false)
             _queueStorage.parkedIndex = index.coerceAtLeast(0);
-            _queueStorage.liveVideos = listOf();
-            _queueStorage.liveIndex = -1;
             _queueStorage.saveBlocking();
         }
         catch (e: Throwable) {
@@ -470,10 +538,17 @@ class StatePlayer {
     }
 
     private fun persistLiveQueue() {
-        val (videos, index) = synchronized(_queue) { Pair(_queue.items, _queue.currentIndex) };
-        _queueStorage.liveVideos = videos.map { SerializedPlatformVideo.fromVideo(it) };
-        _queueStorage.liveIndex = index;
-        _queueStorage.save();
+        try {
+            val snapshot = synchronized(_queue) {
+                QueueSnapshot.capture(_queue, { SerializedPlatformVideo.fromVideo(it) }, _queueType, _queueName, _currentPlaylistId)
+            };
+            _snapshotStorage.snapshot = snapshot;
+            _snapshotStorage.save();
+            Log.i(TAG, "Saved the queue: ${snapshot.videos.size} videos, current #${snapshot.index}");
+        }
+        catch (e: Throwable) {
+            Logger.e(TAG, "Failed to save the queue", e);
+        }
     }
 
     //Queue Nav
@@ -644,6 +719,7 @@ class StatePlayer {
         val TYPE_QUEUE = "Queue";
         val TYPE_PLAYLIST = "Playlist";
         val TYPE_WATCHLATER = "Watch Later";
+        private const val POSITION_SAVE_INTERVAL_MS = 5000L;
 
         private var _instance : StatePlayer? = null;
         val instance : StatePlayer

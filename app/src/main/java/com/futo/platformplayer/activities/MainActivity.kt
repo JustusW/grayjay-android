@@ -100,6 +100,7 @@ import com.futo.platformplayer.fragment.mainactivity.topbar.SearchTopBarFragment
 import com.futo.platformplayer.logging.Logger
 import com.futo.platformplayer.models.ImportCache
 import com.futo.platformplayer.models.PlatformVideoWithTime
+import com.futo.platformplayer.models.RestoredQueueVideo
 import com.futo.platformplayer.models.UrlVideoWithTime
 import com.futo.platformplayer.polycentric.isPairingLink
 import com.futo.platformplayer.polycentric.parsePairingInfo
@@ -572,6 +573,7 @@ class MainActivity : AppCompatActivity, IWithResultLauncher {
 
         //Other stuff
 
+        showRestoredQueue(); //fork: queue-persist
         handleIntent(intent);
 
         if (Settings.instance.casting.enabled) {
@@ -1250,6 +1252,33 @@ class MainActivity : AppCompatActivity, IWithResultLauncher {
     inline fun <reified T> isFragmentActive(): Boolean {
         return fragCurrent is T;
     }
+
+    //fork: queue-persist
+    /** The queue of the last run is back (StatePlayer restored it on start): its video waits paused in the mini-player. */
+    private fun showRestoredQueue() {
+        lifecycleScope.launch {
+            val shown = lifecycle.withStateAtLeast(Lifecycle.State.RESUMED) {
+                if (_fragVideoDetail.state != VideoDetailFragment.State.CLOSED)
+                    return@withStateAtLeast false;
+                val restored = StatePlayer.instance.takeRestoredVideo() ?: return@withStateAtLeast false;
+                Log.i(TAG, "Showing the restored queue's video paused in the mini-player: ${restored.video.url} at ${restored.timeSeconds}s");
+                navigate(_fragVideoDetail, restored);
+                true
+            };
+            if (!shown)
+                return@launch;
+            //Opening always animates to full size first; minimizing during that animation is lost, so it waits for it
+            for (i in 0 until 40) {
+                if (_fragVideoDetail.state == VideoDetailFragment.State.MAXIMIZED)
+                    break;
+                delay(50);
+            }
+            delay(250);
+            if (_fragVideoDetail.state == VideoDetailFragment.State.MAXIMIZED)
+                _fragVideoDetail.minimizeVideoDetail();
+        }
+    }
+    //fork: queue-persist end
 
     fun navigateWhenReady(segment: MainFragment, parameter: Any? = null, withHistory: Boolean = true, isBack: Boolean = false) {
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
