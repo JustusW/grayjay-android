@@ -3,9 +3,7 @@ package com.futo.platformplayer.stores.v2
 import com.futo.platformplayer.assume
 import com.futo.platformplayer.logging.Logger
 import com.futo.platformplayer.models.ImportCache
-import com.futo.platformplayer.states.StateApp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import com.futo.platformplayer.stores.StorageWriter
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.serializer
@@ -234,27 +232,17 @@ class ManagedStore<T>{
     }
 
 
+    //fork: store-scope - on StorageWriter's thread (process lifetime, in call order), no longer in StateApp's scope at
+    //the call: a finished worker's or an ended activity's scope silently dropped the save.
     fun saveAsync(obj: T, withReconstruction: Boolean = false, onlyExisting: Boolean = false) {
-        val scope = StateApp.instance.scopeOrNull;
-        if(scope != null)
-            scope.launch(Dispatchers.IO) {
-                try {
-                    save(obj, withReconstruction, onlyExisting);
-                } catch (e: Throwable) {
-                    Logger.e(TAG, "Failed to save.", e);
-                }
-            };
-        else
+        StorageWriter.launch {
             save(obj, withReconstruction, onlyExisting);
+        };
     }
     fun saveAllAsync(objs: List<T>, withReconstruction: Boolean = false) {
-        val scope = StateApp.instance.scopeOrNull;
-        if(scope != null)
-            scope.launch(Dispatchers.IO) {
-                saveAll(objs, withReconstruction);
-            };
-        else
+        StorageWriter.launch {
             saveAll(objs, withReconstruction);
+        };
     }
     fun save(obj: T, withReconstruction: Boolean = false, onlyExisting: Boolean = false) {
         synchronized(_files) {

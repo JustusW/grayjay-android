@@ -114,6 +114,7 @@ import com.futo.platformplayer.states.StatePlayer
 import com.futo.platformplayer.states.StatePlaylists
 import com.futo.platformplayer.states.StateSubscriptions
 import com.futo.platformplayer.stores.FragmentedStorage
+import com.futo.platformplayer.stores.StorageWriter
 import com.futo.platformplayer.services.DownloadService
 import com.futo.platformplayer.stores.StringStorage
 import com.futo.platformplayer.stores.SubscriptionStorage
@@ -775,6 +776,7 @@ class MainActivity : AppCompatActivity, IWithResultLauncher {
         _isVisible = false;
         com.futo.platformplayer.subfeed.SubfeedBridge.instance.onBackground(); //fork: subfeed
         StatePlayer.instance.flushQueue(); //fork: queue-stale - what is seen when leaving is what comes back
+        StorageWriter.flush(); //fork: store-scope - every pending save is on disk when the app goes to the background
 
         _qrCodeLoadingDialog?.dismiss()
         _qrCodeLoadingDialog = null
@@ -784,6 +786,7 @@ class MainActivity : AppCompatActivity, IWithResultLauncher {
         super.onStop()
         Logger.w(TAG, "onStop [$mainId]");
         _wasStopped = true;
+        StorageWriter.flush(); //fork: store-scope
     }
 
     override fun onNewIntent(intent: Intent) {

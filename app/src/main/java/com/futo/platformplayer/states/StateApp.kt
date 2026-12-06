@@ -51,6 +51,7 @@ import com.futo.platformplayer.models.ImageVariable
 import com.futo.platformplayer.receivers.AudioNoisyReceiver
 import com.futo.platformplayer.services.DownloadService
 import com.futo.platformplayer.stores.FragmentedStorage
+import com.futo.platformplayer.stores.StorageWriter
 import com.futo.platformplayer.stores.v2.ManagedStore
 import com.futo.platformplayer.views.ToastView
 import com.futo.platformplayer.polycentric.ModerationsManager
@@ -474,6 +475,7 @@ class StateApp {
                 throw ex;
             }
             finally {
+                StorageWriter.flush(); //fork: store-scope - what the worker changed is on disk before it returns
                 backgroundStopping(context);
             }
         }

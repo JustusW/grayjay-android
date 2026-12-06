@@ -1,8 +1,6 @@
 package com.futo.platformplayer.stores
 
 import com.futo.platformplayer.logging.Logger
-import com.futo.platformplayer.states.StateApp
-import com.futo.platformplayer.constructs.BackgroundTaskHandler
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import java.io.File
@@ -22,11 +20,6 @@ open class FragmentedStorageFile() {
     private var _bakFile: File? = null;
 
 
-    @Transient
-    private val _backgroundSave = BackgroundTaskHandler(StateApp.instance.scope, {
-        saveBlocking();
-    });
-
     fun getUnderlyingFile(): File? {
         return _file;
     }
@@ -37,8 +30,12 @@ open class FragmentedStorageFile() {
         return this;
     }
 
+    //fork: store-scope - written by StorageWriter (a thread of its own for the life of the process), no longer in the
+    //coroutine scope StateApp had when this file was loaded: a background worker's or an ended activity's scope
+    //silently dropped every save after it (settings, enabled sources, Watch Later's order, sync data, ...).
+    /** Writes this file in the background, with what it holds when the write runs (the latest state wins). */
     fun save() {
-        _backgroundSave.run();
+        StorageWriter.save(this);
     }
     fun saveBlocking() {
         synchronized(_lock) {

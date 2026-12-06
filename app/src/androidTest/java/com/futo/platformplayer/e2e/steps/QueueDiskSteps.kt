@@ -10,6 +10,8 @@ import com.futo.platformplayer.e2e.World
 import com.futo.platformplayer.e2e.support.App
 import com.futo.platformplayer.e2e.support.Backdoor
 import com.futo.platformplayer.e2e.support.NavUi
+import com.futo.platformplayer.e2e.support.PlayerUi
+import com.futo.platformplayer.fragment.mainactivity.main.VideoDetailFragment
 import com.futo.platformplayer.e2e.support.Wait
 import com.futo.platformplayer.e2e.support.quotedNames
 import com.futo.platformplayer.queue.QueueSnapshot
@@ -59,6 +61,23 @@ class QueueDiskSteps {
     private fun openApp() {
         World.activity = ActivityScenario.launch(MainActivity::class.java).also {
             Wait.until("the app to start again") { check(it.state.isAtLeast(Lifecycle.State.RESUMED)) }
+        }
+        waitForTheRestoredVideo()
+    }
+
+    /**
+     * A saved queue comes back with its video in the player: it opens at full size and minimizes itself (MainActivity.
+     * showRestoredQueue). A step that presses back while that runs hits the already minimized player and sends the app
+     * to picture-in-picture, so the next steps wait for it to settle.
+     */
+    private fun waitForTheRestoredVideo() {
+        if (onDisk().isEmpty)
+            return
+        val until = System.currentTimeMillis() + 3000
+        while (System.currentTimeMillis() < until && PlayerUi.state() == VideoDetailFragment.State.CLOSED)
+            Thread.sleep(50)
+        Wait.until("the restored video to settle in the mini-player") {
+            check(PlayerUi.state() != VideoDetailFragment.State.MAXIMIZED)
         }
     }
 
