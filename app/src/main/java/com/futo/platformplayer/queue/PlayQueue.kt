@@ -23,6 +23,30 @@ class PlayQueue<T : Any>(private val keyOf: (T) -> String, private val random: R
     private var currentEntry: Entry<T>? = null
 
     var repeat = false
+        set(value) {
+            if (field == value)
+                return
+            field = value
+            changed()
+        }
+
+    //fork: queue-stale - every change of the queue, whoever makes it, is reported here (StatePlayer saves the queue on it)
+    /** Called after every change of the queue (items, order, current item, shuffle, repeat). */
+    var onChanged: (() -> Unit)? = null
+
+    private fun changed() {
+        onChanged?.invoke()
+    }
+
+    /** Runs a change and reports it, however the change returns (early returns included). */
+    private inline fun <R> change(block: () -> R): R {
+        try {
+            return block()
+        } finally {
+            changed()
+        }
+    }
+    //fork: queue-stale end
 
     val isShuffled: Boolean get() = shuffled != null
 
@@ -46,27 +70,31 @@ class PlayQueue<T : Any>(private val keyOf: (T) -> String, private val random: R
 
     //Replacing
     fun set(items: List<T>, startAt: Int = 0, shuffle: Boolean = false) {
-        clear()
-        val seen = hashSetOf<String>()
-        items.filter { seen.add(keyOf(it)) }.mapTo(original) { Entry(it) }
-        if (original.isEmpty())
-            return
+        change {
+            clear()
+            val seen = hashSetOf<String>()
+            items.filter { seen.add(keyOf(it)) }.mapTo(original) { Entry(it) }
+            if (original.isEmpty())
+                return
 
-        if (shuffle) {
-            shuffled = original.shuffled(random).toMutableList()
-            currentEntry = shuffled!!.first()
-        } else {
-            //startAt refers to [items]; duplicates dropped above may have shifted positions
-            val startKey = items.getOrNull(startAt)?.let(keyOf)
-            currentEntry = original.firstOrNull { keyOf(it.item) == startKey } ?: original.first()
+            if (shuffle) {
+                shuffled = original.shuffled(random).toMutableList()
+                currentEntry = shuffled!!.first()
+            } else {
+                //startAt refers to [items]; duplicates dropped above may have shifted positions
+                val startKey = items.getOrNull(startAt)?.let(keyOf)
+                currentEntry = original.firstOrNull { keyOf(it.item) == startKey } ?: original.first()
+            }
         }
     }
 
     fun clear() {
-        original.clear()
-        shuffled = null
-        currentEntry = null
-        repeat = false
+        change {
+            original.clear()
+            shuffled = null
+            currentEntry = null
+            repeat = false
+        }
     }
 
     //Navigation
@@ -76,68 +104,78 @@ class PlayQueue<T : Any>(private val keyOf: (T) -> String, private val random: R
 
     /** Moves on to the next item and returns it, or returns null (staying put) at the end of the queue. */
     fun advance(wrap: Boolean = repeat, removeCurrent: Boolean = false): T? {
-        val leaving = currentEntry
-        val next = nextEntry(wrap)
-        if (removeCurrent && leaving != null)
-            drop(leaving)
-        else
-            dropIfDetached(leaving, next)
-        if (next == null || next === leaving) {
-            currentEntry = if (removeCurrent) null else currentEntry
-            return null
+        return change {
+            val leaving = currentEntry
+            val next = nextEntry(wrap)
+            if (removeCurrent && leaving != null)
+                drop(leaving)
+            else
+                dropIfDetached(leaving, next)
+            if (next == null || next === leaving) {
+                currentEntry = if (removeCurrent) null else currentEntry
+                return null
+            }
+            currentEntry = next
+            return next.item
         }
-        currentEntry = next
-        return next.item
     }
 
     fun goBack(wrap: Boolean = repeat, removeCurrent: Boolean = false): T? {
-        val leaving = currentEntry
-        val previous = previousEntry(wrap)
-        if (removeCurrent && leaving != null)
-            drop(leaving)
-        else
-            dropIfDetached(leaving, previous)
-        if (previous == null || previous === leaving) {
-            currentEntry = if (removeCurrent) null else currentEntry
-            return null
+        return change {
+            val leaving = currentEntry
+            val previous = previousEntry(wrap)
+            if (removeCurrent && leaving != null)
+                drop(leaving)
+            else
+                dropIfDetached(leaving, previous)
+            if (previous == null || previous === leaving) {
+                currentEntry = if (removeCurrent) null else currentEntry
+                return null
+            }
+            currentEntry = previous
+            return previous.item
         }
-        currentEntry = previous
-        return previous.item
     }
 
     /** Makes a queued item the current one. Returns false when it isn't queued. */
     fun jumpTo(item: T): Boolean {
-        val entry = find(item) ?: return false
-        dropIfDetached(currentEntry, entry)
-        currentEntry = entry
-        return true
+        return change {
+            val entry = find(item) ?: return false
+            dropIfDetached(currentEntry, entry)
+            currentEntry = entry
+            return true
+        }
     }
 
     //Adding and moving
     /** Appends an item; refuses (returns false) when it is already queued. */
     fun addLast(item: T): Boolean {
-        if (find(item) != null)
-            return false
-        val entry = Entry(item)
-        original.add(entry)
-        shuffled?.add(entry)
-        if (currentEntry == null)
-            currentEntry = entry
-        return true
+        return change {
+            if (find(item) != null)
+                return false
+            val entry = Entry(item)
+            original.add(entry)
+            shuffled?.add(entry)
+            if (currentEntry == null)
+                currentEntry = entry
+            return true
+        }
     }
 
     /** Places an item directly after the current one, moving it there if it is already queued. */
     fun addNext(item: T) {
-        val existing = find(item)
-        if (existing != null && existing === currentEntry)
-            return
-        val entry = existing?.also { unlink(it) } ?: Entry(item)
-        if (currentEntry == null) {
-            insertAt(entry, 0)
-            currentEntry = entry
-            return
+        change {
+            val existing = find(item)
+            if (existing != null && existing === currentEntry)
+                return
+            val entry = existing?.also { unlink(it) } ?: Entry(item)
+            if (currentEntry == null) {
+                insertAt(entry, 0)
+                currentEntry = entry
+                return
+            }
+            insertAfterCurrent(entry)
         }
-        insertAfterCurrent(entry)
     }
 
     /**
@@ -145,30 +183,38 @@ class PlayQueue<T : Any>(private val keyOf: (T) -> String, private val random: R
      * and the shuffle order; e.g. a placeholder replaced by its resolved video. Returns false if it isn't queued.
      */
     fun replace(old: T, new: T): Boolean {
-        val entry = original.firstOrNull { !it.detached && it.item === old } ?: return false
-        entry.item = new
-        return true
+        return change {
+            val entry = original.firstOrNull { !it.detached && it.item === old } ?: return false
+            entry.item = new
+            return true
+        }
     }
 
     /** Plays an item now: jumps to it when queued, otherwise slots it in after the current item first. */
     fun playNow(item: T) {
-        if (jumpTo(item))
-            return
-        addNext(item)
-        jumpTo(item)
+        change {
+            if (jumpTo(item))
+                return
+            addNext(item)
+            jumpTo(item)
+        }
     }
 
     fun moveToFirst(item: T) {
-        val entry = find(item) ?: return
-        unlink(entry)
-        insertAt(entry, 0)
+        change {
+            val entry = find(item) ?: return
+            unlink(entry)
+            insertAt(entry, 0)
+        }
     }
 
     fun moveToLast(item: T) {
-        val entry = find(item) ?: return
-        unlink(entry)
-        original.add(entry)
-        shuffled?.add(entry)
+        change {
+            val entry = find(item) ?: return
+            unlink(entry)
+            original.add(entry)
+            shuffled?.add(entry)
+        }
     }
 
     /**
@@ -176,18 +222,20 @@ class PlayQueue<T : Any>(private val keyOf: (T) -> String, private val random: R
      * items queued in the meantime are kept at the end, so a stale view can't resurrect or lose anything.
      */
     fun reorder(newOrder: List<T>) {
-        val target = shuffled ?: original
-        val byKey = target.filter { !it.detached }.associateBy { keyOf(it.item) }
-        val reordered = newOrder.mapNotNull { byKey[keyOf(it)] }.distinct().toMutableList()
-        reordered += target.filter { !it.detached && it !in reordered }
+        change {
+            val target = shuffled ?: original
+            val byKey = target.filter { !it.detached }.associateBy { keyOf(it.item) }
+            val reordered = newOrder.mapNotNull { byKey[keyOf(it)] }.distinct().toMutableList()
+            reordered += target.filter { !it.detached && it !in reordered }
 
-        //A removed-but-playing item stays in front of whatever followed it, so what plays next doesn't change
-        val detached = target.filter { it.detached }.map { it to successorOf(target, it) }
-        target.clear()
-        target.addAll(reordered)
-        for ((entry, successor) in detached) {
-            val at = successor?.let { target.indexOf(it) } ?: -1
-            if (at >= 0) target.add(at, entry) else target.add(entry)
+            //A removed-but-playing item stays in front of whatever followed it, so what plays next doesn't change
+            val detached = target.filter { it.detached }.map { it to successorOf(target, it) }
+            target.clear()
+            target.addAll(reordered)
+            for ((entry, successor) in detached) {
+                val at = successor?.let { target.indexOf(it) } ?: -1
+                if (at >= 0) target.add(at, entry) else target.add(entry)
+            }
         }
     }
 
@@ -197,20 +245,24 @@ class PlayQueue<T : Any>(private val keyOf: (T) -> String, private val random: R
      * removed (still playing, unlisted) is listed again instead of being queued a second time.
      */
     fun insertAt(item: T, index: Int) {
-        val key = keyOf(item)
-        val existing = find(item) ?: currentEntry?.takeIf { it.detached && keyOf(it.item) == key }?.also { it.detached = false }
-        val entry = existing?.also { unlink(it) } ?: Entry(item)
-        placeAt(entry, index)
-        if (currentEntry == null)
-            currentEntry = entry
+        change {
+            val key = keyOf(item)
+            val existing = find(item) ?: currentEntry?.takeIf { it.detached && keyOf(it.item) == key }?.also { it.detached = false }
+            val entry = existing?.also { unlink(it) } ?: Entry(item)
+            placeAt(entry, index)
+            if (currentEntry == null)
+                currentEntry = entry
+        }
     }
 
     /** Moves a queued item to [index] of [items] (clamped). Returns false when it isn't queued. */
     fun moveTo(item: T, index: Int): Boolean {
-        val entry = find(item) ?: return false
-        unlink(entry)
-        placeAt(entry, index)
-        return true
+        return change {
+            val entry = find(item) ?: return false
+            unlink(entry)
+            placeAt(entry, index)
+            return true
+        }
     }
 
     /**
@@ -218,21 +270,23 @@ class PlayQueue<T : Any>(private val keyOf: (T) -> String, private val random: R
      * playing: listed if it is in the new list, otherwise unlisted in front of the new list.
      */
     fun replaceAll(newItems: List<T>) {
-        val byKey = (original + (shuffled ?: listOf())).filter { !it.detached || it === currentEntry }.associateBy { keyOf(it.item) }
-        val seen = hashSetOf<String>()
-        val entries = newItems.filter { seen.add(keyOf(it)) }.map { item ->
-            (byKey[keyOf(item)] ?: Entry(item)).also { it.detached = false }
-        }.toMutableList()
-        val current = currentEntry
-        if (current != null && current !in entries) {
-            current.detached = true
-            entries.add(0, current)
+        change {
+            val byKey = (original + (shuffled ?: listOf())).filter { !it.detached || it === currentEntry }.associateBy { keyOf(it.item) }
+            val seen = hashSetOf<String>()
+            val entries = newItems.filter { seen.add(keyOf(it)) }.map { item ->
+                (byKey[keyOf(item)] ?: Entry(item)).also { it.detached = false }
+            }.toMutableList()
+            val current = currentEntry
+            if (current != null && current !in entries) {
+                current.detached = true
+                entries.add(0, current)
+            }
+            original.clear()
+            original.addAll(entries)
+            shuffled = shuffled?.let { entries.toMutableList() }
+            if (currentEntry == null)
+                currentEntry = entries.firstOrNull()
         }
-        original.clear()
-        original.addAll(entries)
-        shuffled = shuffled?.let { entries.toMutableList() }
-        if (currentEntry == null)
-            currentEntry = entries.firstOrNull()
     }
 
     /** Inserts so that the entry ends up at visible [index] (or at the end), in both orderings. */
@@ -251,11 +305,13 @@ class PlayQueue<T : Any>(private val keyOf: (T) -> String, private val random: R
     //Removing
     /** Removes an item. The current item keeps playing, unlisted, and what followed it stays next. */
     fun remove(item: T) {
-        val entry = find(item) ?: return
-        if (entry === currentEntry)
-            entry.detached = true
-        else
-            unlink(entry)
+        change {
+            val entry = find(item) ?: return
+            if (entry === currentEntry)
+                entry.detached = true
+            else
+                unlink(entry)
+        }
     }
 
     //Shuffle
@@ -264,15 +320,17 @@ class PlayQueue<T : Any>(private val keyOf: (T) -> String, private val random: R
      * shuffles only what is still to come. Turning it off continues in the original order from the current item.
      */
     fun setShuffle(on: Boolean) {
-        if (on == isShuffled)
-            return
-        if (!on) {
-            shuffled = null
-            return
+        change {
+            if (on == isShuffled)
+                return
+            if (!on) {
+                shuffled = null
+                return
+            }
+            val index = currentEntry?.let { original.indexOf(it) } ?: -1
+            val played = original.take(index + 1)
+            shuffled = (played + original.drop(index + 1).shuffled(random)).toMutableList()
         }
-        val index = currentEntry?.let { original.indexOf(it) } ?: -1
-        val played = original.take(index + 1)
-        shuffled = (played + original.drop(index + 1).shuffled(random)).toMutableList()
     }
 
     //Internals

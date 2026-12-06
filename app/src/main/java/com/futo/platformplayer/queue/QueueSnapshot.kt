@@ -12,6 +12,9 @@ import kotlinx.serialization.json.Json
  * - [index] is the playing video's place in [videos], -1 when none is listed.
  * - [unlistedCurrent] is the playing video when it was removed from the queue while playing: it comes back as the
  *   current video, unlisted, in front of what followed it ([unlistedBefore], the index of that video in [videos]).
+ * - [playing] is the video in the player when it isn't the queue's current one: a single video played without a
+ *   queue, or one played outside the queue (e.g. autoplay after its end). It comes back in the player, the queue as is.
+ * - [writer] is [WRITER] for snapshots written since 418047; 0 for those of 418046, which could lose its saves.
  */
 @Serializable
 data class QueueSnapshot(
@@ -22,9 +25,26 @@ data class QueueSnapshot(
     val type: String? = null,
     val name: String? = null,
     val playlistId: String? = null,
-    val repeat: Boolean = false
+    val repeat: Boolean = false,
+    val playing: SerializedPlatformVideo? = null,
+    val writer: Int = 0
 ) {
-    val isEmpty: Boolean get() = videos.isEmpty()
+    /** Nothing to bring back: no queue and nothing in the player. */
+    val isEmpty: Boolean get() = videos.isEmpty() && unlistedCurrent == null && playing == null
+
+    /** The video to show in the player after [restoreInto] returned [queueCurrent] (null: none). */
+    fun shownVideo(queueCurrent: SerializedPlatformVideo?): SerializedPlatformVideo? = playing ?: queueCurrent ?: unlistedCurrent
+
+    /**
+     * A snapshot of 418046 that describes a queue which was ended (closed, cleared or replaced) after it was written:
+     * ending parks the queue as "Last Queue" (that save always reached the disk) and saves the queue as empty, which
+     * 418046 could lose. So when its items are exactly the parked ones, the queue was parked after this was written.
+     * A resumed "Last Queue" ([playlistId] [lastQueueId]) is its own copy and stays. Snapshots of 418047 are never
+     * second-guessed: their saves reach the disk.
+     */
+    fun endedAfterwards(parkedUrls: List<String>?, lastQueueId: String): Boolean =
+        writer < WRITER && videos.isNotEmpty() && playlistId != lastQueueId && parkedUrls != null &&
+            parkedUrls == videos.map { it.url }
 
     fun encode(): String = json.encodeToString(this)
 
@@ -52,22 +72,34 @@ data class QueueSnapshot(
     companion object {
         private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
 
+        /** Written by 418047 and later (their saves don't get lost); see [endedAfterwards]. */
+        const val WRITER = 2
+
+        /**
+         * The queue and what the player shows ([playing], when it isn't the queue's current item). A video that can't
+         * be saved is left out rather than keeping an older snapshot.
+         */
         fun <T : Any> capture(queue: PlayQueue<T>, toSerialized: (T) -> SerializedPlatformVideo,
-                              type: String?, name: String?, playlistId: String?): QueueSnapshot {
-            val items = queue.items
-            val index = queue.currentIndex
+                              type: String?, name: String?, playlistId: String?, playing: T? = null,
+                              keyOf: (T) -> String = { toSerialized(it).url }): QueueSnapshot {
+            fun safe(item: T): SerializedPlatformVideo? = try { toSerialized(item) } catch (e: Throwable) { null }
+            val saved = queue.items.mapNotNull { item -> safe(item)?.let { item to it } }
+            val items = saved.map { it.first }
             val current = queue.current
-            val unlisted = current != null && index < 0
+            val index = if (queue.currentIndex >= 0 && current != null) items.indexOfFirst { keyOf(it) == keyOf(current) } else -1
+            val unlisted = current != null && queue.currentIndex < 0
             val successor = if (unlisted) queue.peekNext(false) else null
             return QueueSnapshot(
-                videos = items.map(toSerialized),
+                videos = saved.map { it.second },
                 index = index,
-                unlistedCurrent = if (unlisted) toSerialized(current!!) else null,
+                unlistedCurrent = if (unlisted) safe(current!!) else null,
                 unlistedBefore = if (successor != null) items.indexOf(successor).let { if (it < 0) items.size else it } else items.size,
                 type = type,
                 name = name,
                 playlistId = playlistId,
-                repeat = queue.repeat
+                repeat = queue.repeat,
+                playing = playing?.takeIf { p -> current == null || keyOf(p) != keyOf(current) }?.let { safe(it) },
+                writer = WRITER
             )
         }
 

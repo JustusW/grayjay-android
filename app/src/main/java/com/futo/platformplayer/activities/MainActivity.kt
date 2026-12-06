@@ -774,6 +774,7 @@ class MainActivity : AppCompatActivity, IWithResultLauncher {
         Logger.w(TAG, "onPause [$mainId]")
         _isVisible = false;
         com.futo.platformplayer.subfeed.SubfeedBridge.instance.onBackground(); //fork: subfeed
+        StatePlayer.instance.flushQueue(); //fork: queue-stale - what is seen when leaving is what comes back
 
         _qrCodeLoadingDialog?.dismiss()
         _qrCodeLoadingDialog = null
