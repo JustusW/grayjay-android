@@ -39,9 +39,6 @@ class SubfeedSettings {
     @FormField(R.string.subfeed_plugin, FieldForm.READONLYTEXT, -1, 5)
     val pluginText: String get() = StateApp.instance.contextOrNull?.let { SubfeedStore.state(it).pluginStatus ?: "not checked yet" } ?: "-"
 
-    @FormField(R.string.subfeed_home_only, FieldForm.READONLYTEXT, -1, 6)
-    val homeOnlyText: String get() = StateApp.instance.contextOrNull?.let { SubfeedStore.state(it).homeOnlyStatus ?: "not checked yet" } ?: "-"
-
     @FormField(R.string.subfeed_sync_now, FieldForm.BUTTON, R.string.subfeed_sync_now_description, 7)
     @FormFieldButton(R.drawable.ic_update)
     fun syncNow() {

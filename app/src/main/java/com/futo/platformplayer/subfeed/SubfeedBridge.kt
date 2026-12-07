@@ -14,7 +14,6 @@ import com.futo.platformplayer.models.Subscription
 import com.futo.platformplayer.states.StateApp
 import com.futo.platformplayer.states.StateHistory
 import com.futo.platformplayer.states.StateNotifications
-import com.futo.platformplayer.states.StatePlatform
 import com.futo.platformplayer.states.StatePlaylists
 import com.futo.platformplayer.states.StateSubscriptions
 import com.futo.platformplayer.stores.FragmentedStorage
@@ -51,9 +50,9 @@ import java.time.format.DateTimeFormatter
  * Ciel's explicit list commands are a separate path (CommandApplier); the bridge only starts and stops it.
  * The subfeed plugin (one plugin, pinned id and key) is installed, updated and enabled by SubfeedPluginInstaller on
  * every sync round (Justus: zero taps); it never touches another plugin.
- * While that plugin is on, Home shows only subfeed (SubfeedHomeOnly, every sync round): the Home visibility of every
- * other plugin is remembered once and switched off, and put back exactly when subfeed sync is switched off or the
- * plugin is disabled or uninstalled.
+ * The bridge never changes another source's Home visibility. On the first start of 421050 the one-time restore
+ * (SubfeedHomeRestore) puts back every Home visibility the removed "Home shows only subfeed" (415044 .. 421049)
+ * switched off.
  *
  *  - Before anything else, the first time: a full local backup file, then the same content as a snapshot on the server.
  *    A state from a version that sent no playlists yet gets a new backup and a snapshot with them first, once.
@@ -82,16 +81,9 @@ class SubfeedBridge {
         if (!_started) {
             _started = true
             StatePlaylists.instance.onWatchLaterChanged.subscribe(this) { scheduleWatchLaterPush() }
-            //The subfeed plugin disabled or uninstalled under Sources: every other source's Home comes back at once
-            StatePlatform.instance.onSourceDisabled.subscribe(this) { client ->
-                if (client.id == SubfeedPluginInstaller.PLUGIN_ID)
-                    scope.launch {
-                        //A reload or an update disposes the old client too, while the plugin stays enabled
-                        delay(2_000)
-                        val ctx = this@SubfeedBridge.context ?: return@launch
-                        SubfeedHomeOnly.update(ctx, refreshConfig(), "subfeed plugin client stopped")
-                    }
-            }
+            //One-time: every Home visibility the removed home-only code switched off goes back (runs once per install)
+            val ctx = context.applicationContext
+            scope.launch { SubfeedHomeRestore.runOnce(ctx) }
         }
         val enabled = refreshConfig()
         SubfeedPeriodicWorker.schedule(context.applicationContext, enabled)
@@ -99,8 +91,7 @@ class SubfeedBridge {
     }
 
     /**
-     * Called when a setting changes in Settings (SettingsFragment). Switching subfeed sync on starts a sync at once;
-     * switching it off puts every source's Home visibility back (SubfeedHomeOnly).
+     * Called when a setting changes in Settings (SettingsFragment). Switching subfeed sync on starts a sync at once.
      */
     fun onSettingsChanged() = guarded("settings") {
         val ctx = context ?: return@guarded
@@ -110,25 +101,20 @@ class SubfeedBridge {
             return@guarded
         Logger.i(TAG, "subfeed sync switched ${if (on) "on" else "off"}")
         try { android.util.Log.i(SubfeedPluginInstaller.TAG, "subfeed sync switched ${if (on) "on" else "off"}") } catch (_: Throwable) { }
-        scope.launch {
-            if (on) {
+        if (on)
+            scope.launch {
                 _lastForegroundSync = System.currentTimeMillis()
                 if (_started)
                     sync("switched on", interactive = true)
-            } else
-                SubfeedHomeOnly.restoreIfRemembered(ctx, "subfeed sync switched off")
-        }
+            }
     }
 
     /** Called whenever the app comes to the foreground (MainActivity.onResume). */
     fun onForeground() = guarded("foreground") {
         if (!_started)
             return@guarded
-        if (!refreshConfig()) {
-            //A restore that failed while subfeed sync was being switched off is retried here
-            context?.let { ctx -> scope.launch { SubfeedHomeOnly.restoreIfRemembered(ctx, "subfeed sync is off") } }
+        if (!refreshConfig())
             return@guarded
-        }
         //Ciel's list commands: fetched now and long-polled while the app is open (CommandApplier, not throttled)
         context?.let { CommandApplier.instance.onForeground(it) }
         val now = System.currentTimeMillis()
@@ -209,8 +195,6 @@ class SubfeedBridge {
             return false
         //The subfeed plugin, installed, updated and enabled by itself (never throws, never stops the sync)
         SubfeedPluginInstaller.ensure(ctx, SubfeedStore.state(ctx).serverUrl)
-        //Home shows only subfeed while its plugin is on (never throws, never stops the sync)
-        SubfeedHomeOnly.update(ctx, true, "sync $reason")
         try {
             postPlaylistsSnapshotIfDue(ctx)
             if (!firstSync(ctx))

@@ -49,11 +49,13 @@ data class SubfeedState(
     //The subfeed plugin (SubfeedPluginInstaller): the last round's outcome, and whether the bridge has enabled it once
     var pluginStatus: String? = null,
     var pluginAutoEnabled: Boolean = false,
-    //Home shows only subfeed (SubfeedHomeOnly): each other plugin's Home visibility before it was switched off (by
-    //plugin id, null = the plugin's default), the plugins handled once (never switched off again), the last outcome
+    //Left by the removed "Home shows only subfeed" (415044 .. 421049): each other plugin's Home visibility before it
+    //was switched off (by plugin id, null = the plugin's default) and the plugins it handled. Read once by the
+    //one-time restore (SubfeedHomeRestore), which puts the values back, deletes them and sets homeRestoreDone.
     var homeOnlyRemembered: Map<String, Boolean?> = mapOf(),
     var homeOnlyHandled: List<String> = listOf(),
-    var homeOnlyStatus: String? = null
+    var homeOnlyStatus: String? = null,
+    var homeRestoreDone: Boolean = false
 ) {
     val firstSyncDone: Boolean get() = backupFile != null && snapshotPosted && subscriptionsPushed && historyPushed && importConfirmed
 
