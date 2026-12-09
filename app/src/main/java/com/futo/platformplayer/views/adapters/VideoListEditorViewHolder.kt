@@ -16,12 +16,15 @@ import com.bumptech.glide.load.resource.bitmap.DownsampleStrategy
 import com.futo.platformplayer.R
 import com.futo.platformplayer.api.media.models.video.IPlatformVideo
 import com.futo.platformplayer.constructs.Event1
+import com.futo.platformplayer.constructs.Event2
+import com.futo.platformplayer.dp
 import com.futo.platformplayer.images.GlideHelper.Companion.crossfade
 import com.futo.platformplayer.states.StateDownloads
 import com.futo.platformplayer.states.StateHistory
 import com.futo.platformplayer.toHumanNowDiffString
 import com.futo.platformplayer.toHumanNumber
 import com.futo.platformplayer.toHumanTime
+import com.futo.platformplayer.views.others.Checkbox
 import com.futo.platformplayer.views.others.ProgressBar
 import com.futo.platformplayer.views.platform.PlatformIndicator
 import com.futo.platformplayer.withMaxSizePx
@@ -42,6 +45,13 @@ class VideoListEditorViewHolder : ViewHolder {
     private val _layoutDownloaded: FrameLayout;
     private val _timeBar: ProgressBar
     private val _textNowPlaying: TextView
+    //fork: queue-select - checkbox and first / next / last buttons (queue panel only)
+    private val _checkboxSelect: Checkbox
+    private val _layoutQueueActions: View
+    private val _buttonQueueFirst: View
+    private val _buttonQueueNext: View
+    private val _buttonQueueLast: View
+    private var _selectable = false
 
     var video: IPlatformVideo? = null
         private set;
@@ -49,6 +59,11 @@ class VideoListEditorViewHolder : ViewHolder {
     val onClick = Event1<IPlatformVideo>();
     val onRemove = Event1<IPlatformVideo>();
     val onOptions = Event1<IPlatformVideo>();
+    //fork: queue-select
+    val onSelectChanged = Event2<IPlatformVideo, Boolean>();
+    val onQueueFirst = Event1<IPlatformVideo>();
+    val onQueueNext = Event1<IPlatformVideo>();
+    val onQueueLast = Event1<IPlatformVideo>();
 
     @SuppressLint("ClickableViewAccessibility")
     constructor(view: View, touchHelper: ItemTouchHelper? = null) : super(view) {
@@ -67,6 +82,16 @@ class VideoListEditorViewHolder : ViewHolder {
         _platformIndicator = view.findViewById(R.id.thumbnail_platform);
         _timeBar = view.findViewById(R.id.time_bar);
         _layoutDownloaded = view.findViewById(R.id.layout_downloaded);
+        _checkboxSelect = view.findViewById(R.id.checkbox_select);
+        _layoutQueueActions = view.findViewById(R.id.layout_queue_actions);
+        _buttonQueueFirst = view.findViewById(R.id.button_queue_first);
+        _buttonQueueNext = view.findViewById(R.id.button_queue_next);
+        _buttonQueueLast = view.findViewById(R.id.button_queue_last);
+
+        _checkboxSelect.onValueChanged.subscribe { checked -> video?.let { onSelectChanged.emit(it, checked) } };
+        _buttonQueueFirst.setOnClickListener { video?.let { onQueueFirst.emit(it) } };
+        _buttonQueueNext.setOnClickListener { video?.let { onQueueNext.emit(it) } };
+        _buttonQueueLast.setOnClickListener { video?.let { onQueueLast.emit(it) } };
 
         _imageDragDrop.setOnTouchListener { _, event ->
             if (touchHelper != null && event.action == MotionEvent.ACTION_DOWN) {
@@ -90,8 +115,22 @@ class VideoListEditorViewHolder : ViewHolder {
         }
     }
 
-    fun bind(v: IPlatformVideo, canEdit: Boolean, isPlaying: Boolean = false) {
+    fun bind(v: IPlatformVideo, canEdit: Boolean, isPlaying: Boolean = false, selectable: Boolean = false, selected: Boolean = false) {
         _textNowPlaying.visibility = if (isPlaying) View.VISIBLE else View.GONE;
+        //fork: queue-select - the queue's rows are a little lower, to make room for the buttons under them
+        if (_selectable != selectable) {
+            _selectable = selectable;
+            _checkboxSelect.visibility = if (selectable) View.VISIBLE else View.GONE;
+            _layoutQueueActions.visibility = if (selectable) View.VISIBLE else View.GONE;
+            val thumbnailLayout = itemView.findViewById<View>(R.id.layout_video_thumbnail);
+            thumbnailLayout.layoutParams = thumbnailLayout.layoutParams.apply { height = (if (selectable) 80 else 100).dp(itemView.resources) };
+        }
+        if (selectable) {
+            bindSelected(selected);
+            //The playing video is already "next": Play next does nothing for it
+            _buttonQueueNext.isEnabled = !isPlaying;
+            _buttonQueueNext.alpha = if (isPlaying) 0.35f else 1.0f;
+        }
         Glide.with(_imageThumbnail)
             .load(v.thumbnails.getHQThumbnail())
             .withMaxSizePx()
@@ -139,5 +178,11 @@ class VideoListEditorViewHolder : ViewHolder {
 
         _layoutDownloaded.visibility = if (StateDownloads.instance.isDownloaded(v.id)) View.VISIBLE else View.GONE;
         video = v;
+    }
+
+    //fork: queue-select - only the checkbox, so a selection change doesn't reload the thumbnail
+    fun bindSelected(selected: Boolean) {
+        if (_checkboxSelect.value != selected)
+            _checkboxSelect.value = selected;
     }
 }

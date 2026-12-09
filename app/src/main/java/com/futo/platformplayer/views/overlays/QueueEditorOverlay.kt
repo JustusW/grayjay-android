@@ -5,6 +5,11 @@ import android.util.AttributeSet
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
+import android.view.View
+import com.futo.platformplayer.Settings
+import com.futo.platformplayer.UIDialogs
+import com.futo.platformplayer.queue.BlockTarget
 import com.futo.platformplayer.states.StatePlayer
 import com.futo.platformplayer.R
 import com.futo.platformplayer.UISlideOverlays
@@ -24,6 +29,9 @@ class QueueEditorOverlay : LinearLayout {
     private val _btnSettings: ImageView;
 
     private val _overlayContainer: FrameLayout;
+    //fork: queue-select
+    private val _layoutSelection: View;
+    private val _textSelected: TextView;
 
 
     val onOptions = Event1<IPlatformVideo>();
@@ -35,6 +43,8 @@ class QueueEditorOverlay : LinearLayout {
         _editor = findViewById(R.id.editor);
         _btnSettings = findViewById(R.id.button_settings);
         _overlayContainer = findViewById(R.id.overlay_container_queue);
+        _layoutSelection = findViewById(R.id.layout_queue_selection);
+        _textSelected = findViewById(R.id.text_queue_selected);
 
 
         _topbar.onClose.subscribe(this, onClose::emit);
@@ -47,6 +57,21 @@ class QueueEditorOverlay : LinearLayout {
             _topbar.setInfo(context.getString(R.string.queue), "${StatePlayer.instance.queueSize} " + context.getString(R.string.videos));
         }
         _editor.onVideoClicked.subscribe { v -> StatePlayer.instance.setQueuePosition(v) }
+
+        //fork: queue-select - each row's first / next / last do exactly what the video's menu does (UISlideOverlays)
+        _editor.setSelectable(true);
+        _editor.onVideoQueueFirst.subscribe { v -> StatePlayer.instance.moveToFirstInQueue(v) }
+        _editor.onVideoQueueNext.subscribe { v -> StatePlayer.instance.addNextToQueue(v) }
+        _editor.onVideoQueueLast.subscribe { v -> StatePlayer.instance.moveToLastInQueue(v) }
+        //The selected videos as a block, in their queue order
+        _editor.onSelectionChanged.subscribe { count -> updateSelection(count) }
+        findViewById<View>(R.id.button_selected_first).setOnClickListener { moveSelected(BlockTarget.FIRST) }
+        findViewById<View>(R.id.button_selected_next).setOnClickListener { moveSelected(BlockTarget.NEXT) }
+        findViewById<View>(R.id.button_selected_last).setOnClickListener { moveSelected(BlockTarget.LAST) }
+        findViewById<View>(R.id.button_selected_remove).setOnClickListener { removeSelected() }
+        findViewById<View>(R.id.button_select_all).setOnClickListener { _editor.selectAll(true) }
+        findViewById<View>(R.id.button_clear_selection).setOnClickListener { _editor.selectAll(false) }
+        //fork: queue-select end
 
         _btnSettings.setOnClickListener {
             handleSettings();
@@ -69,6 +94,42 @@ class QueueEditorOverlay : LinearLayout {
         _editor.setPlayingVideo(StatePlayer.instance.currentVideo);
         _topbar.setInfo(context.getString(R.string.queue), "${queue.size} " + context.getString(R.string.videos));
     }
+
+    //fork: queue-select
+    private fun updateSelection(count: Int) {
+        _layoutSelection.visibility = if (count > 0) View.VISIBLE else View.GONE;
+        _textSelected.text = context.getString(R.string.queue_selected_count, count);
+    }
+
+    /** The selection stays selected after a move, so it can be moved on (Clear ends it). */
+    private fun moveSelected(target: BlockTarget) {
+        val selected = _editor.selectedVideos;
+        if (selected.isEmpty())
+            return;
+        StatePlayer.instance.moveBlockInQueue(selected, target);
+    }
+
+    /** Removes the selected videos, asking first like the trash button does (same setting). */
+    private fun removeSelected() {
+        val selected = _editor.selectedVideos;
+        if (selected.isEmpty())
+            return;
+        val remove = {
+            StatePlayer.instance.removeBlockFromQueue(selected);
+            updateQueue();
+        };
+        if (Settings.instance.other.playlistDeleteConfirmation) {
+            UIDialogs.showConfirmationDialog(context, context.getString(R.string.queue_remove_selected_confirm, selected.size), action = {
+                remove()
+            }, cancelAction = {}, dismissAction = {}, doNotAskAgainAction = {
+                Settings.instance.other.playlistDeleteConfirmation = false
+                Settings.instance.save()
+            })
+        } else {
+            remove()
+        }
+    }
+    //fork: queue-select end
 
     fun cleanup() {
         _topbar.onClose.remove(this);

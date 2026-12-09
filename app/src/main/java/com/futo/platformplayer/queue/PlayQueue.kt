@@ -289,6 +289,37 @@ class PlayQueue<T : Any>(private val keyOf: (T) -> String, private val random: R
         }
     }
 
+    //fork: queue-select
+    /**
+     * Moves the queued items among [selected] together to [target], keeping their queue order (see QueueBlockMove for
+     * what each target means, the playing item included). Done as single moves ([moveTo] each), which are returned.
+     */
+    fun moveBlock(selected: Collection<T>, target: BlockTarget): List<BlockStep> {
+        return change {
+            val vis = visible()
+            val keys = vis.map { keyOf(it.item) }
+            val cur = currentEntry
+            val playing = cur?.takeIf { !it.detached }?.let { keyOf(it.item) }
+            val nextSlot = when {
+                cur == null -> 0
+                !cur.detached -> vis.indexOf(cur) + 1
+                else -> order.take(order.indexOf(cur).coerceAtLeast(0)).count { !it.detached }
+            }
+            //A playing item removed from the list sits unlisted before what followed it: "next" means after it, so every
+            //item is placed even where its index stays the same
+            val steps = QueueBlockMove.steps(keys, selected.map(keyOf).toHashSet(), target, playing, nextSlot,
+                keepUnchanged = cur != null && cur.detached && target == BlockTarget.NEXT)
+            val byKey = vis.associateBy { keyOf(it.item) }
+            for (step in steps) {
+                val entry = byKey[step.key] ?: continue
+                unlink(entry)
+                placeAt(entry, step.index)
+            }
+            steps
+        }
+    }
+    //fork: queue-select end
+
     /** Inserts so that the entry ends up at visible [index] (or at the end), in both orderings. */
     private fun placeAt(entry: Entry<T>, index: Int) {
         val before = visible().getOrNull(index.coerceAtLeast(0))

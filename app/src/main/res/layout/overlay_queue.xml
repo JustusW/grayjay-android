@@ -15,11 +15,207 @@
         app:layout_constraintLeft_toLeftOf="parent"
         app:layout_constraintRight_toRightOf="parent" />
 
+    <!-- fork: queue-select - what to do with the selected videos, as a block (shown while some are selected) -->
+    <HorizontalScrollView
+        android:id="@+id/layout_queue_selection"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:background="#1C1C1C"
+        android:scrollbars="none"
+        android:visibility="gone"
+        app:layout_constraintTop_toBottomOf="@id/topbar"
+        app:layout_constraintLeft_toLeftOf="parent"
+        app:layout_constraintRight_toRightOf="parent">
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+            <TextView
+                android:id="@+id/text_queue_selected"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingStart="14dp"
+                android:paddingEnd="6dp"
+                android:textSize="13dp"
+                android:textColor="@color/white"
+                android:fontFamily="@font/inter_medium" />
+            <LinearLayout
+                android:id="@+id/button_selected_first"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:minWidth="48dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="@string/queue_move_selected_first"
+                android:background="?android:attr/selectableItemBackground">
+                <ImageView
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:importantForAccessibility="no"
+                    app:srcCompat="@drawable/ic_move_up" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:textSize="12dp"
+                    android:textColor="@color/white"
+                    android:fontFamily="@font/inter_regular"
+                    android:importantForAccessibility="no"
+                    android:text="@string/queue_first" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/button_selected_next"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:minWidth="48dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="@string/queue_move_selected_next"
+                android:background="?android:attr/selectableItemBackground">
+                <ImageView
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:importantForAccessibility="no"
+                    app:srcCompat="@drawable/ic_skip_next" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:textSize="12dp"
+                    android:textColor="@color/white"
+                    android:fontFamily="@font/inter_regular"
+                    android:importantForAccessibility="no"
+                    android:text="@string/queue_next" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/button_selected_last"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:minWidth="48dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="@string/queue_move_selected_last"
+                android:background="?android:attr/selectableItemBackground">
+                <ImageView
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:importantForAccessibility="no"
+                    app:srcCompat="@drawable/ic_arrow_downward" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:textSize="12dp"
+                    android:textColor="@color/white"
+                    android:fontFamily="@font/inter_regular"
+                    android:importantForAccessibility="no"
+                    android:text="@string/queue_last" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/button_selected_remove"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:minWidth="48dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="@string/queue_remove_selected_description"
+                android:background="?android:attr/selectableItemBackground">
+                <ImageView
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:importantForAccessibility="no"
+                    app:srcCompat="@drawable/ic_trash_18dp" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:textSize="12dp"
+                    android:textColor="@color/white"
+                    android:fontFamily="@font/inter_regular"
+                    android:importantForAccessibility="no"
+                    android:text="@string/queue_remove_selected" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/button_select_all"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:minWidth="48dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="@string/queue_select_all_description"
+                android:background="?android:attr/selectableItemBackground">
+                <ImageView
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:importantForAccessibility="no"
+                    app:srcCompat="@drawable/ic_checkbox_checked" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:textSize="12dp"
+                    android:textColor="@color/white"
+                    android:fontFamily="@font/inter_regular"
+                    android:importantForAccessibility="no"
+                    android:text="@string/queue_select_all" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/button_clear_selection"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:minWidth="48dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="@string/queue_clear_selection_description"
+                android:background="?android:attr/selectableItemBackground">
+                <ImageView
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:importantForAccessibility="no"
+                    app:srcCompat="@drawable/ic_close" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:textSize="12dp"
+                    android:textColor="@color/white"
+                    android:fontFamily="@font/inter_regular"
+                    android:importantForAccessibility="no"
+                    android:text="@string/queue_clear_selection" />
+            </LinearLayout>
+        </LinearLayout>
+    </HorizontalScrollView>
+
     <com.futo.platformplayer.views.lists.VideoListEditorView
         android:id="@+id/editor"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        app:layout_constraintTop_toBottomOf="@id/topbar"
+        app:layout_constraintTop_toBottomOf="@id/layout_queue_selection"
         app:layout_constraintBottom_toBottomOf="parent" />
     <ImageView
         android:id="@+id/button_settings"
