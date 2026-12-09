@@ -7,10 +7,12 @@ import androidx.test.espresso.Espresso.pressBack
 import androidx.test.espresso.NoMatchingViewException
 import androidx.test.espresso.ViewAction
 import androidx.test.espresso.action.ViewActions.click
+import androidx.test.espresso.action.ViewActions.scrollTo
 import androidx.test.espresso.action.ViewActions.swipeUp
 import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.matcher.ViewMatchers.Visibility
 import androidx.test.espresso.matcher.ViewMatchers.hasDescendant
+import androidx.test.espresso.matcher.ViewMatchers.hasSibling
 import androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom
 import androidx.test.espresso.matcher.ViewMatchers.isCompletelyDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.isDescendantOfA
@@ -215,6 +217,51 @@ object QueuePanelUi {
         bringIntoView(name)
         onView(allOf(withContentDescription("Now playing"), isDescendantOfA(row(name)))).check(matches(isDisplayed()))
     }
+
+    //fork: queue-select - each row's checkbox and First / Next / Last, and the bar for the selected videos
+    fun select(name: String) {
+        bringIntoView(name)
+        onView(allOf(withId(R.id.checkbox_select), isDescendantOfA(row(name)))).perform(click())
+    }
+
+    /** [button]: "First", "Next" or "Last" under the row of [name]. */
+    fun pressRowButton(name: String, button: String) {
+        bringIntoView(name)
+        val id = when (button) {
+            "First" -> R.id.button_queue_first
+            "Next" -> R.id.button_queue_next
+            "Last" -> R.id.button_queue_last
+            else -> error("no row button '$button'")
+        }
+        onView(allOf(withId(id), isDescendantOfA(allOf(withId(R.id.layout_queue_actions), hasSibling(row(name)))))).perform(click())
+    }
+
+    /** [button]: "First", "Next", "Last", "Remove", "All" or "Clear" in the selection bar. */
+    fun pressSelectionButton(button: String) {
+        val id = when (button) {
+            "First" -> R.id.button_selected_first
+            "Next" -> R.id.button_selected_next
+            "Last" -> R.id.button_selected_last
+            "Remove" -> R.id.button_selected_remove
+            "All" -> R.id.button_select_all
+            "Clear" -> R.id.button_clear_selection
+            else -> error("no selection button '$button'")
+        }
+        Wait.until("the selection's '$button' to be pressed") {
+            onView(allOf(withId(id), isDescendantOfA(panel))).perform(scrollTo(), click())
+        }
+    }
+
+    fun assertSelection(text: String?) {
+        val bar = allOf(withId(R.id.layout_queue_selection), isDescendantOfA(panel))
+        if (text == null)
+            onView(bar).check(matches(withEffectiveVisibility(Visibility.GONE)))
+        else {
+            onView(bar).check(matches(isDisplayed()))
+            onView(allOf(withId(R.id.text_queue_selected), isDescendantOfA(panel))).check(matches(withText(text)))
+        }
+    }
+    //fork: queue-select end
 }
 
 object FeedUi {
