@@ -1,6 +1,12 @@
 package com.futo.platformplayer.e2e.steps
 
+import android.os.ParcelFileDescriptor
+import android.view.View
+import com.futo.platformplayer.e2e.support.App
+import com.futo.platformplayer.e2e.support.Backdoor
+import com.futo.platformplayer.views.lists.VideoListEditorView
 import androidx.test.espresso.Espresso.onView
+import androidx.test.platform.app.InstrumentationRegistry
 import com.futo.platformplayer.R
 import com.futo.platformplayer.e2e.support.PlayerUi
 import com.futo.platformplayer.e2e.support.QueuePanelUi
@@ -56,4 +62,51 @@ class QueuePanelSteps {
             QueuePanelUi.assertMarkedAsPlaying(name)
         }
     }
+
+    //fork: queue-select
+    @When("^I select ((?:\"[^\"]+\"(?:, )?)+) in the queue$")
+    fun iSelectInTheQueue(list: String) {
+        for (name in quotedNames(list))
+            QueuePanelUi.select(name)
+    }
+
+    @When("^I press \"(First|Next|Last)\" for \"([^\"]+)\" in the queue$")
+    fun iPressForInTheQueue(button: String, name: String) = QueuePanelUi.pressRowButton(name, button)
+
+    @When("^I press \"(First|Next|Last|Remove|All|Clear)\" for the selected videos$")
+    fun iPressForTheSelectedVideos(button: String) = QueuePanelUi.pressSelectionButton(button)
+
+    @Then("^the queue selection shows \"([^\"]+)\"$")
+    fun theQueueSelectionShows(text: String) {
+        Wait.until("the selection bar to show '$text'") { QueuePanelUi.assertSelection(text) }
+    }
+
+    @Then("the queue selection is hidden")
+    fun theQueueSelectionIsHidden() {
+        Wait.until("the selection bar to be hidden") { QueuePanelUi.assertSelection(null) }
+    }
+
+    /** The whole list the panel shows, not only the rows laid out on screen. */
+    @Then("^the queue panel holds ((?:\"[^\"]+\"(?:, )?)+)$")
+    fun theQueuePanelHolds(list: String) {
+        val expected = quotedNames(list)
+        Wait.until("the queue panel to hold $expected") {
+            QueuePanelUi.isOpen()
+            val shown = Backdoor.onMain {
+                App.activity().findViewById<View>(R.id.videodetail_container_queue).findViewById<VideoListEditorView>(R.id.editor).videos.map { it.name }
+            }
+            assertEquals(expected, shown)
+        }
+    }
+
+    /** A screenshot for looking at, in /data/local/tmp/e2e/shots (pull with adb). */
+    @Then("^a screenshot \"([^\"]+)\" is taken$")
+    fun aScreenshotIsTaken(name: String) {
+        //Let list animations finish
+        Thread.sleep(1200)
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        for (command in listOf("mkdir -p /data/local/tmp/e2e/shots", "screencap -p /data/local/tmp/e2e/shots/$name.png"))
+            ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command)).use { it.readBytes() }
+    }
+    //fork: queue-select end
 }

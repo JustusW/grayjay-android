@@ -26,6 +26,8 @@ import com.futo.platformplayer.constructs.Event1
 import com.futo.platformplayer.logging.Logger
 import com.futo.platformplayer.models.Playlist
 import com.futo.platformplayer.models.RestoredQueueVideo
+import com.futo.platformplayer.queue.BlockStep
+import com.futo.platformplayer.queue.BlockTarget
 import com.futo.platformplayer.queue.DebouncedWriter
 import com.futo.platformplayer.queue.PlayQueue
 import com.futo.platformplayer.queue.QueuePosition
@@ -399,6 +401,26 @@ class StatePlayer {
         }
         onQueueChanged.emit(false);
     }
+
+    //fork: queue-select - several videos at once (the queue panel's selection), saved and reported like single moves
+    /** Moves [videos] together to [target], in their queue order (see QueueBlockMove). Returns the single moves made. */
+    fun moveBlockInQueue(videos: List<IPlatformVideo>, target: BlockTarget): List<BlockStep> {
+        val steps = synchronized(_queue) {
+            _queue.moveBlock(videos, target);
+        }
+        if (steps.isNotEmpty())
+            onQueueChanged.emit(false);
+        return steps;
+    }
+    /** Removes [videos], each as the queue panel's trash button does (the playing one keeps playing). */
+    fun removeBlockFromQueue(videos: List<IPlatformVideo>) {
+        synchronized(_queue) {
+            for (video in videos)
+                _queue.remove(video);
+        }
+        onQueueChanged.emit(false);
+    }
+    //fork: queue-select end
 
     fun setQueuePosition(video: IPlatformVideo) {
           synchronized(_queue) {

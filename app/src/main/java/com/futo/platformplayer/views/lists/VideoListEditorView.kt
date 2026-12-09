@@ -26,6 +26,19 @@ class VideoListEditorView : FrameLayout {
     val onVideoRemoved = Event1<IPlatformVideo>();
     val onVideoOptions = Event1<IPlatformVideo>();
     val onVideoClicked = Event1<IPlatformVideo>();
+    //fork: queue-select - the queue panel's checkboxes and per-row first / next / last
+    val onSelectionChanged = Event1<Int>();
+    val onVideoQueueFirst = Event1<IPlatformVideo>();
+    val onVideoQueueNext = Event1<IPlatformVideo>();
+    val onVideoQueueLast = Event1<IPlatformVideo>();
+    /** The selected videos, in list order. */
+    val selectedVideos: List<IPlatformVideo> get() {
+        val urls = _adapterVideos?.selectedUrls ?: return listOf();
+        return synchronized(_videos) { _videos.filter { it.url in urls } };
+    }
+    fun setSelectable(selectable: Boolean) { _adapterVideos?.setSelectable(selectable); }
+    fun selectAll(all: Boolean) { _adapterVideos?.selectAll(all); }
+    //fork: queue-select end
     val isEmpty get() = _videos.isEmpty();
     /** The videos as currently shown, in order. */
     val videos: List<IPlatformVideo> get() = synchronized(_videos) { _videos.toList() };
@@ -70,7 +83,7 @@ class VideoListEditorView : FrameLayout {
                     val index = _videos.indexOf(v);
                     if(index >= 0) {
                         _videos.removeAt(index);
-                        adapterVideos.notifyItemRemoved(index);
+                        adapterVideos.notifyVideoRemoved(index);
                         onVideoRemoved.emit(v);
                     }
                 }
@@ -91,6 +104,10 @@ class VideoListEditorView : FrameLayout {
 
         };
         adapterVideos.onClick.subscribe(onVideoClicked::emit);
+        adapterVideos.onSelectionChanged.subscribe(onSelectionChanged::emit);
+        adapterVideos.onQueueFirst.subscribe(onVideoQueueFirst::emit);
+        adapterVideos.onQueueNext.subscribe(onVideoQueueNext::emit);
+        adapterVideos.onQueueLast.subscribe(onVideoQueueLast::emit);
 
         _adapterVideos = adapterVideos;
     }
@@ -105,6 +122,15 @@ class VideoListEditorView : FrameLayout {
     }
 
     /** Lets the last item scroll clear of controls floating over the bottom of the list. */
+    //fork: queue-select
+    /** Scrolls so the row of [url] is at the top, with one row above it for context (moved videos stay in sight). */
+    fun scrollToVideo(url: String) {
+        val index = synchronized(_videos) { _videos.indexOfFirst { it.url == url } };
+        if (index < 0)
+            return;
+        (_recycler.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset((index - 1).coerceAtLeast(0), 0);
+    }
+
     fun setBottomInset(px: Int) {
         _recycler.setPadding(_recycler.paddingLeft, _recycler.paddingTop, _recycler.paddingRight, px);
         _recycler.clipToPadding = false;
