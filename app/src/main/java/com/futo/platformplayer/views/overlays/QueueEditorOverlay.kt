@@ -106,7 +106,11 @@ class QueueEditorOverlay : LinearLayout {
         val selected = _editor.selectedVideos;
         if (selected.isEmpty())
             return;
-        StatePlayer.instance.moveBlockInQueue(selected, target);
+        if (StatePlayer.instance.moveBlockInQueue(selected, target).isEmpty())
+            return;
+        //Show where the block went (the list keeps its scroll position otherwise)
+        updateQueue();
+        _editor.selectedVideos.firstOrNull()?.let { _editor.scrollToVideo(it.url) };
     }
 
     /** Removes the selected videos, asking first like the trash button does (same setting). */

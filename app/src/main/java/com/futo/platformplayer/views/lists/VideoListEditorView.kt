@@ -122,6 +122,15 @@ class VideoListEditorView : FrameLayout {
     }
 
     /** Lets the last item scroll clear of controls floating over the bottom of the list. */
+    //fork: queue-select
+    /** Scrolls so the row of [url] is at the top, with one row above it for context (moved videos stay in sight). */
+    fun scrollToVideo(url: String) {
+        val index = synchronized(_videos) { _videos.indexOfFirst { it.url == url } };
+        if (index < 0)
+            return;
+        (_recycler.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset((index - 1).coerceAtLeast(0), 0);
+    }
+
     fun setBottomInset(px: Int) {
         _recycler.setPadding(_recycler.paddingLeft, _recycler.paddingTop, _recycler.paddingRight, px);
         _recycler.clipToPadding = false;

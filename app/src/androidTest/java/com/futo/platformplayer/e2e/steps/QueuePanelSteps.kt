@@ -1,6 +1,10 @@
 package com.futo.platformplayer.e2e.steps
 
 import android.os.ParcelFileDescriptor
+import android.view.View
+import com.futo.platformplayer.e2e.support.App
+import com.futo.platformplayer.e2e.support.Backdoor
+import com.futo.platformplayer.views.lists.VideoListEditorView
 import androidx.test.espresso.Espresso.onView
 import androidx.test.platform.app.InstrumentationRegistry
 import com.futo.platformplayer.R
@@ -80,6 +84,19 @@ class QueuePanelSteps {
     @Then("the queue selection is hidden")
     fun theQueueSelectionIsHidden() {
         Wait.until("the selection bar to be hidden") { QueuePanelUi.assertSelection(null) }
+    }
+
+    /** The whole list the panel shows, not only the rows laid out on screen. */
+    @Then("^the queue panel holds ((?:\"[^\"]+\"(?:, )?)+)$")
+    fun theQueuePanelHolds(list: String) {
+        val expected = quotedNames(list)
+        Wait.until("the queue panel to hold $expected") {
+            QueuePanelUi.isOpen()
+            val shown = Backdoor.onMain {
+                App.activity().findViewById<View>(R.id.videodetail_container_queue).findViewById<VideoListEditorView>(R.id.editor).videos.map { it.name }
+            }
+            assertEquals(expected, shown)
+        }
     }
 
     /** A screenshot for looking at, in /data/local/tmp/e2e/shots (pull with adb). */

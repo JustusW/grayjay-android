@@ -10,7 +10,7 @@ Feature: Selecting videos in the queue and moving them as a block
     When I open the queue
 
   @new
-  Scenario: Each entry's First, Next and Last
+  Scenario: Each entry's own First and Next and Last buttons
     When I press "Last" for "Video 01" in the queue
     Then the queue is "Video 02", "Video 03", "Video 04", "Video 05", "Video 06", "Video 07", "Video 08", "Video 01"
     When I press "First" for "Video 06" in the queue
@@ -20,7 +20,7 @@ Feature: Selecting videos in the queue and moving them as a block
     And "Video 03" is playing
 
   @new
-  Scenario: Selected videos move as a block, and the moved queue survives a restart
+  Scenario: Selected videos move as a block and the moved queue survives a restart
     Then a screenshot "1-list" is taken
     When I select "Video 07", "Video 02", "Video 05" in the queue
     Then the queue selection shows "3 selected"
@@ -41,7 +41,7 @@ Feature: Selecting videos in the queue and moving them as a block
     Then the queue is "Video 01", "Video 03", "Video 04", "Video 06", "Video 08", "Video 02", "Video 05", "Video 07"
     And the player shows "Video 03"
     When I open the queue
-    Then the queue panel lists "Video 01", "Video 03", "Video 04", "Video 06", "Video 08", "Video 02", "Video 05", "Video 07"
+    Then the queue panel holds "Video 01", "Video 03", "Video 04", "Video 06", "Video 08", "Video 02", "Video 05", "Video 07"
     And a screenshot "6-after-restart" is taken
 
   @new
@@ -59,7 +59,7 @@ Feature: Selecting videos in the queue and moving them as a block
     And "Video 03" is playing
 
   @new
-  Scenario: Remove the selected videos, select all, clear
+  Scenario: Remove the selected videos then select all and clear
     When I select "Video 02", "Video 04" in the queue
     And I press "Remove" for the selected videos
     Then the queue is "Video 01", "Video 03", "Video 05", "Video 06", "Video 07", "Video 08"
