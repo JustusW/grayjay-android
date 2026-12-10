@@ -103,16 +103,16 @@
             android:layout_height="48dp"
             android:orientation="horizontal"
             android:gravity="center_vertical"
-            android:paddingStart="4dp">
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp">
             <LinearLayout
                 android:id="@+id/button_selected_first"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
+                android:layout_weight="1"
                 android:layout_height="48dp"
                 android:minWidth="48dp"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
+                android:orientation="vertical"
+                android:gravity="center"
                 android:clickable="true"
                 android:focusable="true"
                 android:contentDescription="@string/queue_move_selected_first"
@@ -125,50 +125,75 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:textSize="12dp"
-                    android:textColor="@color/white"
+                    android:layout_marginTop="3dp"
+                    android:textSize="10dp"
+                    android:textColor="@color/gray_e0"
                     android:fontFamily="@font/inter_regular"
                     android:importantForAccessibility="no"
                     android:text="@string/queue_first" />
             </LinearLayout>
             <LinearLayout
-                android:id="@+id/button_selected_next"
-                android:layout_width="wrap_content"
+                android:id="@+id/button_selected_up"
+                android:layout_width="0dp"
+                android:layout_weight="1"
                 android:layout_height="48dp"
                 android:minWidth="48dp"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
+                android:orientation="vertical"
+                android:gravity="center"
                 android:clickable="true"
                 android:focusable="true"
-                android:contentDescription="@string/queue_move_selected_next"
+                android:contentDescription="@string/queue_move_selected_up"
                 android:background="?android:attr/selectableItemBackground">
                 <ImageView
                     android:layout_width="18dp"
                     android:layout_height="18dp"
                     android:importantForAccessibility="no"
-                    app:srcCompat="@drawable/ic_skip_next" />
+                    app:srcCompat="@drawable/ic_chevron_up" />
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:textSize="12dp"
-                    android:textColor="@color/white"
+                    android:layout_marginTop="3dp"
+                    android:textSize="10dp"
+                    android:textColor="@color/gray_e0"
                     android:fontFamily="@font/inter_regular"
                     android:importantForAccessibility="no"
-                    android:text="@string/queue_next" />
+                    android:text="@string/queue_up" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/button_selected_down"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="48dp"
+                android:minWidth="48dp"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="@string/queue_move_selected_down"
+                android:background="?android:attr/selectableItemBackground">
+                <ImageView
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:importantForAccessibility="no"
+                    app:srcCompat="@drawable/ic_chevron_down" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:textSize="10dp"
+                    android:textColor="@color/gray_e0"
+                    android:fontFamily="@font/inter_regular"
+                    android:importantForAccessibility="no"
+                    android:text="@string/queue_down" />
             </LinearLayout>
             <LinearLayout
                 android:id="@+id/button_selected_last"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
+                android:layout_weight="1"
                 android:layout_height="48dp"
                 android:minWidth="48dp"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
+                android:orientation="vertical"
+                android:gravity="center"
                 android:clickable="true"
                 android:focusable="true"
                 android:contentDescription="@string/queue_move_selected_last"
@@ -181,22 +206,48 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:textSize="12dp"
-                    android:textColor="@color/white"
+                    android:layout_marginTop="3dp"
+                    android:textSize="10dp"
+                    android:textColor="@color/gray_e0"
                     android:fontFamily="@font/inter_regular"
                     android:importantForAccessibility="no"
                     android:text="@string/queue_last" />
             </LinearLayout>
             <LinearLayout
-                android:id="@+id/button_selected_remove"
-                android:layout_width="wrap_content"
+                android:id="@+id/button_selected_next"
+                android:layout_width="0dp"
+                android:layout_weight="1"
                 android:layout_height="48dp"
                 android:minWidth="48dp"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="@string/queue_move_selected_next"
+                android:background="?android:attr/selectableItemBackground">
+                <ImageView
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:importantForAccessibility="no"
+                    app:srcCompat="@drawable/ic_skip_next" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:textSize="10dp"
+                    android:textColor="@color/gray_e0"
+                    android:fontFamily="@font/inter_regular"
+                    android:importantForAccessibility="no"
+                    android:text="@string/queue_next" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/button_selected_remove"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="48dp"
+                android:minWidth="48dp"
+                android:orientation="vertical"
+                android:gravity="center"
                 android:clickable="true"
                 android:focusable="true"
                 android:contentDescription="@string/queue_remove_selected_description"
@@ -209,9 +260,9 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:textSize="12dp"
-                    android:textColor="@color/white"
+                    android:layout_marginTop="3dp"
+                    android:textSize="10dp"
+                    android:textColor="@color/gray_e0"
                     android:fontFamily="@font/inter_regular"
                     android:importantForAccessibility="no"
                     android:text="@string/queue_remove_selected" />

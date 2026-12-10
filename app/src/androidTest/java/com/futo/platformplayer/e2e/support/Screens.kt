@@ -230,6 +230,8 @@ object QueuePanelUi {
             "First" -> R.id.button_queue_first
             "Next" -> R.id.button_queue_next
             "Last" -> R.id.button_queue_last
+            "Up" -> R.id.button_queue_up
+            "Down" -> R.id.button_queue_down
             else -> error("no row button '$button'")
         }
         onView(allOf(withId(id), isDescendantOfA(allOf(withId(R.id.layout_queue_actions), hasSibling(row(name)))))).perform(click())
@@ -241,6 +243,8 @@ object QueuePanelUi {
             "First" -> R.id.button_selected_first
             "Next" -> R.id.button_selected_next
             "Last" -> R.id.button_selected_last
+            "Up" -> R.id.button_selected_up
+            "Down" -> R.id.button_selected_down
             "Remove" -> R.id.button_selected_remove
             "All" -> R.id.button_select_all
             "Clear" -> R.id.button_clear_selection
@@ -249,6 +253,64 @@ object QueuePanelUi {
         Wait.until("the selection's '$button' to be pressed") {
             onView(allOf(withId(id), isDescendantOfA(panel))).perform(click())
         }
+    }
+
+    /** Whether the row button ("First", "Up", "Down", "Last") of [name] can be pressed. */
+    fun rowButtonEnabled(name: String, button: String): Boolean {
+        bringIntoView(name)
+        val id = when (button) {
+            "First" -> R.id.button_queue_first
+            "Up" -> R.id.button_queue_up
+            "Down" -> R.id.button_queue_down
+            "Last" -> R.id.button_queue_last
+            else -> error("no row button '$button'")
+        }
+        return Backdoor.onMain { rowView(name).findViewById<View>(id).isEnabled }
+    }
+
+    /** The row's whole item view (row + button strip) of [name], laid out on screen. Main thread only. */
+    private fun rowView(name: String): View {
+        val recycler = (App.activity().findViewById<View>(R.id.videodetail_container_queue).findViewById<android.view.ViewGroup>(R.id.editor)).getChildAt(0) as RecyclerView
+        return (0 until recycler.childCount).map { recycler.getChildAt(it) }
+            .firstOrNull { it.findViewById<android.widget.TextView>(R.id.text_video_name)?.text?.toString() == name }
+            ?: error("'$name' is not laid out in the queue panel")
+    }
+
+    /**
+     * A real drag of [name]'s drag handle with the finger (injected touch events), until its row sits where the row of
+     * [target] is now ([target] lower: just past it, so the dragged row ends up below it; higher: above it).
+     * [midDrag] runs while the finger is still down (e.g. a screenshot).
+     */
+    fun drag(name: String, target: String, midDrag: () -> Unit = {}) {
+        bringIntoView(name)
+        val (start, dy) = Backdoor.onMain {
+            val row = rowView(name)
+            val handle = row.findViewById<View>(R.id.image_drag_drop)
+            val loc = IntArray(2).also { handle.getLocationOnScreen(it) }
+            val rowLoc = IntArray(2).also { row.getLocationOnScreen(it) }
+            val targetLoc = IntArray(2).also { rowView(target).getLocationOnScreen(it) }
+            Pair(Pair(loc[0] + handle.width / 2f, loc[1] + handle.height / 2f), (targetLoc[1] - rowLoc[1]).toFloat())
+        }
+        val instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+        val downTime = android.os.SystemClock.uptimeMillis()
+        fun send(action: Int, y: Float) {
+            val event = android.view.MotionEvent.obtain(downTime, android.os.SystemClock.uptimeMillis(), action, start.first, y, 0)
+            event.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
+            instrumentation.sendPointerSync(event)
+            event.recycle()
+        }
+        send(android.view.MotionEvent.ACTION_DOWN, start.second)
+        Thread.sleep(300)
+        val overshoot = if (dy > 0) 20f else -20f
+        val steps = 40
+        for (i in 1..steps) {
+            send(android.view.MotionEvent.ACTION_MOVE, start.second + (dy + overshoot) * i / steps)
+            Thread.sleep(25)
+        }
+        Thread.sleep(500)
+        midDrag()
+        send(android.view.MotionEvent.ACTION_UP, start.second + dy + overshoot)
+        Thread.sleep(800)
     }
 
     fun assertSelection(text: String?) {

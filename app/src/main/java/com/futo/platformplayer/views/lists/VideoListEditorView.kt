@@ -12,6 +12,8 @@ import com.futo.platformplayer.UISlideOverlays
 import com.futo.platformplayer.api.media.models.video.IPlatformVideo
 import com.futo.platformplayer.constructs.Event1
 import com.futo.platformplayer.constructs.Event2
+import com.futo.platformplayer.constructs.Event3
+import com.futo.platformplayer.views.adapters.VideoListEditorViewHolder
 import com.futo.platformplayer.views.adapters.ItemMoveCallback
 import com.futo.platformplayer.views.adapters.VideoListEditorAdapter
 import java.util.*
@@ -38,6 +40,17 @@ class VideoListEditorView : FrameLayout {
     }
     fun setSelectable(selectable: Boolean) { _adapterVideos?.setSelectable(selectable); }
     fun selectAll(all: Boolean) { _adapterVideos?.selectAll(all); }
+    //fork: queue-select-2
+    val onVideoQueueUp = Event1<IPlatformVideo>();
+    val onVideoQueueDown = Event1<IPlatformVideo>();
+    /**
+     * A selected row was dragged while more were selected and dropped: (the selection in list order before the drag,
+     * the list as left after the drag, the dragged video). The rows moved only on screen; the owner moves the block.
+     */
+    val onGroupDropped = Event3<List<IPlatformVideo>, List<IPlatformVideo>, IPlatformVideo>();
+    private var _groupDrag: Pair<IPlatformVideo, List<IPlatformVideo>>? = null;
+    /** A group drag is under way: the list on screen differs from the queue on purpose until the drop. */
+    val isGroupDragging: Boolean get() = _groupDrag != null;
     //fork: queue-select end
     val isEmpty get() = _videos.isEmpty();
     /** The videos as currently shown, in order. */
@@ -70,9 +83,31 @@ class VideoListEditorView : FrameLayout {
                         Collections.swap(_videos, i, i - 1)
                 }
                 adapterVideos.notifyItemMoved(fromPosition, toPosition);
-                onVideoOrderChanged.emit(_videos.toList());
+                //fork: queue-select-2 - a group drag changes the queue once, at the drop
+                if (_groupDrag == null)
+                    onVideoOrderChanged.emit(_videos.toList());
             }
         };
+
+        //fork: queue-select-2 - dragging a selected row (with more selected) drags the whole selection
+        itemMoveCallback.onRowSelected.subscribe { holder ->
+            val v = (holder as? VideoListEditorViewHolder)?.video ?: return@subscribe;
+            val urls = adapterVideos.selectedUrls;
+            if (!adapterVideos.selectable || urls.size < 2 || v.url !in urls)
+                return@subscribe;
+            _groupDrag = Pair(v, selectedVideos);
+            adapterVideos.setGroupDrag(v.url);
+        };
+        itemMoveCallback.onRowClear.subscribe { _ ->
+            val drag = _groupDrag;
+            _groupDrag = null;
+            adapterVideos.setGroupDrag(null);
+            //The buttons at the ends depend on the row's place
+            adapterVideos.refreshState();
+            if (drag != null)
+                onGroupDropped.emit(drag.second, videos, drag.first);
+        };
+        //fork: queue-select-2 end
 
         adapterVideos.onOptions.subscribe { v ->
             onVideoOptions?.emit(v);
@@ -108,6 +143,8 @@ class VideoListEditorView : FrameLayout {
         adapterVideos.onQueueFirst.subscribe(onVideoQueueFirst::emit);
         adapterVideos.onQueueNext.subscribe(onVideoQueueNext::emit);
         adapterVideos.onQueueLast.subscribe(onVideoQueueLast::emit);
+        adapterVideos.onQueueUp.subscribe(onVideoQueueUp::emit);
+        adapterVideos.onQueueDown.subscribe(onVideoQueueDown::emit);
 
         _adapterVideos = adapterVideos;
     }

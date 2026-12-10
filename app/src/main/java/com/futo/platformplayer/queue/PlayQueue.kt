@@ -309,14 +309,32 @@ class PlayQueue<T : Any>(private val keyOf: (T) -> String, private val random: R
             //item is placed even where its index stays the same
             val steps = QueueBlockMove.steps(keys, selected.map(keyOf).toHashSet(), target, playing, nextSlot,
                 keepUnchanged = cur != null && cur.detached && target == BlockTarget.NEXT)
-            val byKey = vis.associateBy { keyOf(it.item) }
-            for (step in steps) {
-                val entry = byKey[step.key] ?: continue
-                unlink(entry)
-                placeAt(entry, step.index)
-            }
-            steps
+            applySteps(vis, steps)
         }
+    }
+
+    //fork: queue-select-2
+    /**
+     * Group drag and drop: [dragged] is the list as the user left it after dragging [draggedItem], a selected item; the
+     * selected items move together to where it was dropped (QueueBlockMove.dropSteps). Returns the single moves made.
+     */
+    fun dropBlock(selected: Collection<T>, dragged: List<T>, draggedItem: T): List<BlockStep> {
+        return change {
+            val vis = visible()
+            val steps = QueueBlockMove.dropSteps(vis.map { keyOf(it.item) }, selected.map(keyOf).toHashSet(),
+                dragged.map(keyOf), keyOf(draggedItem))
+            applySteps(vis, steps)
+        }
+    }
+
+    private fun applySteps(vis: List<Entry<T>>, steps: List<BlockStep>): List<BlockStep> {
+        val byKey = vis.associateBy { keyOf(it.item) }
+        for (step in steps) {
+            val entry = byKey[step.key] ?: continue
+            unlink(entry)
+            placeAt(entry, step.index)
+        }
+        return steps
     }
     //fork: queue-select end
 

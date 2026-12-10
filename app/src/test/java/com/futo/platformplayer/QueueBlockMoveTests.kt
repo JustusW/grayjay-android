@@ -12,6 +12,8 @@ import com.futo.platformplayer.queue.BlockTarget
 import com.futo.platformplayer.queue.BlockTarget.FIRST
 import com.futo.platformplayer.queue.BlockTarget.LAST
 import com.futo.platformplayer.queue.BlockTarget.NEXT
+import com.futo.platformplayer.queue.BlockTarget.UP
+import com.futo.platformplayer.queue.BlockTarget.DOWN
 import com.futo.platformplayer.queue.PlayQueue
 import com.futo.platformplayer.queue.QueueBlockMove
 import com.futo.platformplayer.queue.QueueSnapshot
@@ -245,5 +247,135 @@ class QueueBlockMoveTests {
         val selected = setOf("b", "e", "j", "q", "t")
         for (target in BlockTarget.values())
             assertTrue(QueueBlockMove.steps(keys, selected, target, "h", 8).size <= selected.size)
+    }
+
+    //fork: queue-select-2 - up / down
+    @Test
+    fun oneItemMovesExactlyOnePlace() {
+        assertEquals("acbde", move("abcde", "c", UP).first.str())
+        assertEquals("abdce", move("abcde", "c", DOWN).first.str())
+    }
+
+    @Test
+    fun oneItemAtTheEndsDoesNotMove() {
+        assertTrue(move("abcde", "a", UP).second.isEmpty())
+        assertTrue(move("abcde", "e", DOWN).second.isEmpty())
+    }
+
+    @Test
+    fun aWholeBlockMovesOnePlaceWithoutBreaking() {
+        assertEquals("acdbef", move("abcdef", "cd", UP).first.str())
+        assertEquals("abecdf", move("abcdef", "cd", DOWN).first.str())
+    }
+
+    @Test
+    fun aBlockWithGapsClosesUpAroundItsLeadingItemWhileMovingOnePlace() {
+        //Up: c (the topmost, at 2) goes to 1 and e follows it
+        assertEquals("acebdf", move("abcdef", "ce", UP).first.str())
+        //Down: d (the bottom-most, at 3) goes to 4 and b comes along right above it
+        assertEquals("acebdf", move("abcdef", "bd", DOWN).first.str())
+    }
+
+    @Test
+    fun aBlockWithGapsAtTheEndsOnlyClosesUp() {
+        assertEquals("acbd", move("abcd", "ac", UP).first.str())
+        assertEquals("acbd", move("abcd", "bd", DOWN).first.str())
+    }
+
+    @Test
+    fun aWholeBlockAtTheEndsDoesNotMove() {
+        assertTrue(move("abcd", "ab", UP).second.isEmpty())
+        assertTrue(move("abcd", "cd", DOWN).second.isEmpty())
+    }
+
+    @Test
+    fun upAndDownTakeThePlayingItemAlong() {
+        val (q, _) = move("abcde", "cd", UP, startAt = 2)
+        assertEquals("acdbe", q.str())
+        assertEquals("c", q.current)
+        val (q2, _) = move("abcde", "bc", DOWN, startAt = 2)
+        assertEquals("adbce", q2.str())
+        assertEquals("c", q2.current)
+    }
+
+    @Test
+    fun upThenDownIsBackWhereItWasForAWholeBlock() {
+        val q = queue("a", "b", "c", "d", "e", "f")
+        q.moveBlock(listOf("c", "d"), UP)
+        q.moveBlock(listOf("c", "d"), DOWN)
+        assertEquals("abcdef", q.str())
+    }
+
+    //fork: queue-select-2 - group drag and drop
+    private fun drop(items: String, selected: String, dragged: String, draggedKey: String, startAt: Int = 0): Pair<PlayQueue<String>, List<BlockStep>> {
+        val q = queue(*items.map { it.toString() }.toTypedArray(), startAt = startAt)
+        val before = q.items
+        val steps = q.dropBlock(selected.map { it.toString() }, dragged.map { it.toString() }, draggedKey)
+        assertEquals("the steps, replayed as single moves, give the queue's order", q.items, QueueBlockMove.apply(before, steps))
+        return q to steps
+    }
+
+    @Test
+    fun dropAboveEverythingPutsTheBlockFirst() {
+        //d (selected with b) dragged to the top
+        assertEquals("bdacefg", drop("abcdefg", "bd", "dabcefg", "d").first.str())
+    }
+
+    @Test
+    fun dropBelowEverythingPutsTheBlockLast() {
+        //b dragged to the bottom
+        assertEquals("acefgbd", drop("abcdefg", "bd", "acdefgb", "b").first.str())
+    }
+
+    @Test
+    fun dropInTheMiddleKeepsTheSelectionsOrderAndTheRest() {
+        //b dragged down below e: the block goes after e, in queue order (b before d)
+        assertEquals("acebdfg", drop("abcdefg", "bd", "acdebfg", "b").first.str())
+        //f (selected with a and c) dragged up above b: the block goes after the row above the drop that isn't selected
+        assertEquals("acfbdeg", drop("abcdefg", "acf", "afbcdeg", "f").first.str())
+    }
+
+    @Test
+    fun dropInsideTheGroupGathersItAroundTheDrop() {
+        //b, c and e selected; e dragged up between c and d: the nearest unselected row above is a
+        assertEquals("abcedf", drop("abcdef", "bce", "abcedf", "e").first.str())
+        //d (selected with b) dragged up one place, past c: the group gathers after a
+        assertEquals("abdcefg", drop("abcdefg", "bd", "abdcefg", "d").first.str())
+    }
+
+    @Test
+    fun aDragThatEndsWhereItStartedMovesNothing() {
+        val (q, steps) = drop("abcdefg", "bd", "abcdefg", "d")
+        assertEquals("abcdefg", q.str())
+        assertTrue(steps.isEmpty())
+    }
+
+    @Test
+    fun anUnselectedDraggedRowIsNotAGroupDrag() {
+        assertTrue(QueueBlockMove.dropSteps(listOf("a", "b", "c"), setOf("b", "c"), listOf("b", "a", "c"), "a").isEmpty())
+    }
+
+    @Test
+    fun theDropPredecessorSkipsSelectedRows() {
+        assertEquals("a", QueueBlockMove.dropPredecessor(listOf("a", "b", "x", "c"), setOf("b", "x"), "x"))
+        assertEquals(null, QueueBlockMove.dropPredecessor(listOf("b", "x", "a"), setOf("b", "x"), "x"))
+    }
+
+    @Test
+    fun aDroppedGroupWithThePlayingItemKeepsPlaying() {
+        val (q, _) = drop("abcdef", "ce", "abcdfe", "e", startAt = 2)
+        assertEquals("abdfce", q.str())
+        assertEquals("c", q.current)
+    }
+
+    @Test
+    fun groupDropStepsAsMoveCommandsGiveTheServerTheSameList() {
+        val edit = ListEdit<String>({ it }, { JsonObject(mapOf("url" to JsonPrimitive(it))) })
+        val (q, steps) = drop("abcdefgh", "bdg", "gabcdefh", "g")
+        var server = "abcdefgh".map { it.toString() }
+        for (step in steps)
+            server = edit.move(server, step.key, step.index, "the queue").items
+        assertEquals("bdgacefh", q.str())
+        assertEquals(q.items, server)
     }
 }

@@ -70,10 +70,10 @@ class QueuePanelSteps {
             QueuePanelUi.select(name)
     }
 
-    @When("^I press \"(First|Next|Last)\" for \"([^\"]+)\" in the queue$")
+    @When("^I press \"(First|Next|Last|Up|Down)\" for \"([^\"]+)\" in the queue$")
     fun iPressForInTheQueue(button: String, name: String) = QueuePanelUi.pressRowButton(name, button)
 
-    @When("^I press \"(First|Next|Last|Remove|All|Clear)\" for the selected videos$")
+    @When("^I press \"(First|Next|Last|Up|Down|Remove|All|Clear)\" for the selected videos$")
     fun iPressForTheSelectedVideos(button: String) = QueuePanelUi.pressSelectionButton(button)
 
     @Then("^the queue selection shows \"([^\"]+)\"$")
@@ -99,11 +99,26 @@ class QueuePanelSteps {
         }
     }
 
+    //fork: queue-select-2
+    @Then("^\"(First|Up|Down|Last)\" for \"([^\"]+)\" in the queue is (enabled|disabled)$")
+    fun rowButtonIs(button: String, name: String, state: String) {
+        Wait.until("'$button' of '$name' to be $state") {
+            assertEquals(state == "enabled", QueuePanelUi.rowButtonEnabled(name, button))
+        }
+    }
+
+    @When("^I drag \"([^\"]+)\" onto \"([^\"]+)\" in the queue(?: taking a screenshot \"([^\"]+)\" while dragging)?$")
+    fun iDragOntoInTheQueue(name: String, target: String, screenshot: String?) {
+        QueuePanelUi.drag(name, target) { if (screenshot != null) takeScreenshot(screenshot, 300) }
+    }
+
     /** A screenshot for looking at, in /data/local/tmp/e2e/shots (pull with adb). */
     @Then("^a screenshot \"([^\"]+)\" is taken$")
-    fun aScreenshotIsTaken(name: String) {
+    fun aScreenshotIsTaken(name: String) = takeScreenshot(name, 1200)
+
+    private fun takeScreenshot(name: String, settleMs: Long) {
         //Let list animations finish
-        Thread.sleep(1200)
+        Thread.sleep(settleMs)
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         for (command in listOf("mkdir -p /data/local/tmp/e2e/shots", "screencap -p /data/local/tmp/e2e/shots/$name.png"))
             ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command)).use { it.readBytes() }
