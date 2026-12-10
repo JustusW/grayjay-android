@@ -1,5 +1,5 @@
 @queue @select @select2
-Feature: Up and down in the queue, and dragging a selection as a group
+Feature: Up and down in the queue and dragging a selection as a group
   Every queue entry has Up and Down buttons (one place; not at the ends). The selection bar's Up and Down move
   the selected videos one place as a block; a selection with gaps closes up around its topmost (Up) or bottom-most
   (Down) video in the same step. Dragging a selected row while more are selected moves the whole selection, in
@@ -37,14 +37,14 @@ Feature: Up and down in the queue, and dragging a selection as a group
 
   @new
   Scenario: Dragging a selected row drags the whole selection
-    When I select "Video 02", "Video 05" in the queue
+    When I select "Video 02", "Video 05", "Video 06" in the queue
     And I drag "Video 05" onto "Video 07" in the queue taking a screenshot "10-group-drag" while dragging
-    Then the queue is "Video 01", "Video 03", "Video 04", "Video 06", "Video 07", "Video 02", "Video 05", "Video 08"
-    And the queue panel holds "Video 01", "Video 03", "Video 04", "Video 06", "Video 07", "Video 02", "Video 05", "Video 08"
-    And the queue selection shows "2 selected"
+    Then the queue is "Video 01", "Video 03", "Video 04", "Video 07", "Video 02", "Video 05", "Video 06", "Video 08"
+    And the queue panel holds "Video 01", "Video 03", "Video 04", "Video 07", "Video 02", "Video 05", "Video 06", "Video 08"
+    And the queue selection shows "3 selected"
     And "Video 03" is playing
     And a screenshot "11-after-group-drag" is taken
-    And the saved queue on disk is "Video 01", "Video 03", "Video 04", "Video 06", "Video 07", "Video 02", "Video 05", "Video 08"
+    And the saved queue on disk is "Video 01", "Video 03", "Video 04", "Video 07", "Video 02", "Video 05", "Video 06", "Video 08"
 
   @new
   Scenario: Dragging an unselected row moves only that row

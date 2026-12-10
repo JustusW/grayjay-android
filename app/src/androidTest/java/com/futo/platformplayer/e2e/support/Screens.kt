@@ -270,7 +270,7 @@ object QueuePanelUi {
 
     /** The row's whole item view (row + button strip) of [name], laid out on screen. Main thread only. */
     private fun rowView(name: String): View {
-        val recycler = App.activity().findViewById<View>(R.id.videodetail_container_queue).findViewById<RecyclerView>(R.id.editor)
+        val recycler = (App.activity().findViewById<View>(R.id.videodetail_container_queue).findViewById<android.view.ViewGroup>(R.id.editor)).getChildAt(0) as RecyclerView
         return (0 until recycler.childCount).map { recycler.getChildAt(it) }
             .firstOrNull { it.findViewById<android.widget.TextView>(R.id.text_video_name)?.text?.toString() == name }
             ?: error("'$name' is not laid out in the queue panel")

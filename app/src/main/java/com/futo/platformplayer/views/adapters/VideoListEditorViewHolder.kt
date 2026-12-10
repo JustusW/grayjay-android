@@ -216,6 +216,11 @@ class VideoListEditorViewHolder : ViewHolder {
         } else
             _textGroupCount.visibility = View.GONE;
         itemView.alpha = if (movingWithDrag) 0.3f else 1.0f;
+        //The dragged row floats over the others: opaque, so their text doesn't show through
+        if (groupCount > 0)
+            itemView.setBackgroundColor(0xFF1C1C1C.toInt());
+        else
+            itemView.background = null;
     }
 
     private fun setEnabled(button: View, enabled: Boolean) {
