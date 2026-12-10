@@ -2,8 +2,11 @@ package com.futo.platformplayer.queue
 
 //fork: queue-select - moving several queued videos at once (checkboxes in the queue panel)
 
-/** Where a block of selected queue items goes: the same places as the single-item first / next / last. */
-enum class BlockTarget { FIRST, NEXT, LAST }
+/**
+ * Where a block of selected queue items goes: the same places as the single-item first / next / last, and one step
+ * up or down (fork: queue-select-2).
+ */
+enum class BlockTarget { FIRST, NEXT, LAST, UP, DOWN }
 
 /**
  * One single-item move of a block move: the item [key] to [index] of the list with that item taken out. The same
@@ -22,6 +25,10 @@ object QueueBlockMove {
      *  - NEXT: the block goes directly after the playing item, as "Play next" does. The playing item itself never
      *    moves: when it is selected it stays where it is and the rest of the block follows it directly (selected
      *    items before it included, in their queue order).
+     *  - UP: the block starts one position above where its topmost item is now; DOWN: it ends one position below where
+     *    its bottom-most item is now. A selection with gaps closes up in the same step, around that topmost (bottom-most)
+     *    item, so every press moves the block's leading edge by exactly one. At the start (end) of the queue a block
+     *    with gaps only closes up; a whole block there doesn't move. One item: exactly one position up or down.
      *
      * [playing] is the playing item's key when it is listed; [nextSlot] is the index in [keys] where "next" goes
      * (after the playing item; for a playing item that was removed from the list, where it was; 0 with nothing playing).
@@ -40,10 +47,34 @@ object QueueBlockMove {
             BlockTarget.FIRST -> 0
             BlockTarget.LAST -> others.size
             BlockTarget.NEXT -> keys.take(nextSlot.coerceIn(0, keys.size)).count { it !in blockSet }
+            BlockTarget.UP -> (keys.indexOf(block.first()) - 1).coerceAtLeast(0)
+            BlockTarget.DOWN -> (keys.indexOf(block.last()) + 2 - block.size).coerceAtMost(others.size)
         }
-        //Each item goes directly after the one before it: the first after the last item that stays before the block.
-        //Items that stay put never change their order, so the block ends up whole, in queue order, in its place.
-        val predecessor = others.getOrNull(before - 1)
+        return stepsAfter(keys, block, others.getOrNull(before - 1), keepUnchanged)
+    }
+
+    /**
+     * Group drag and drop (fork: queue-select-2): [dragged] is the list as the user left it after dragging [draggedKey]
+     * (the other selected items still where they were). The block (the selected items, in their queue order) goes after
+     * the nearest item above the drop position that is not selected, or first when there is none: dropped between two
+     * selected items, the block gathers there. A drag that ended where it started moves nothing.
+     */
+    fun dropSteps(keys: List<String>, selected: Set<String>, dragged: List<String>, draggedKey: String): List<BlockStep> {
+        if (dragged == keys || draggedKey !in selected)
+            return listOf()
+        val block = keys.filter { it in selected }
+        return stepsAfter(keys, block, dropPredecessor(dragged, selected, draggedKey), false)
+    }
+
+    /** The item the dropped block goes after: the nearest unselected one above [draggedKey] in [dragged], or null. */
+    fun dropPredecessor(dragged: List<String>, selected: Set<String>, draggedKey: String): String? =
+        dragged.take(dragged.indexOf(draggedKey).coerceAtLeast(0)).lastOrNull { it !in selected }
+
+    /**
+     * Each item of [block] goes directly after the one before it; the first after [predecessor] (null: at the start).
+     * Items that stay put never change their order, so the block ends up whole, in queue order, in its place.
+     */
+    private fun stepsAfter(keys: List<String>, block: List<String>, predecessor: String?, keepUnchanged: Boolean): List<BlockStep> {
         val work = keys.toMutableList()
         val steps = mutableListOf<BlockStep>()
         var previous: String? = predecessor

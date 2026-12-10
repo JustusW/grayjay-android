@@ -32,6 +32,12 @@ class VideoListEditorAdapter : RecyclerView.Adapter<VideoListEditorViewHolder> {
     val onQueueFirst = Event1<IPlatformVideo>();
     val onQueueNext = Event1<IPlatformVideo>();
     val onQueueLast = Event1<IPlatformVideo>();
+    //fork: queue-select-2 - one place up / down; a group drag marks its dragged row and dims the others moving with it
+    val onQueueUp = Event1<IPlatformVideo>();
+    val onQueueDown = Event1<IPlatformVideo>();
+    /** Url of the selected row being dragged with the rest of the selection, while a group drag lasts. */
+    var groupDragUrl: String? = null
+        private set;
     //fork: queue-select end
 
     constructor(touchHelper: ItemTouchHelper) : super() {
@@ -55,6 +61,8 @@ class VideoListEditorAdapter : RecyclerView.Adapter<VideoListEditorViewHolder> {
         holder.onQueueFirst.subscribe(onQueueFirst::emit);
         holder.onQueueNext.subscribe(onQueueNext::emit);
         holder.onQueueLast.subscribe(onQueueLast::emit);
+        holder.onQueueUp.subscribe(onQueueUp::emit);
+        holder.onQueueDown.subscribe(onQueueDown::emit);
 
         return holder;
     }
@@ -63,16 +71,39 @@ class VideoListEditorAdapter : RecyclerView.Adapter<VideoListEditorViewHolder> {
         val videos = _videos ?: return;
         val v = videos[position];
         viewHolder.bind(v, canEdit, v.url == playingUrl, selectable, v.url in _selected);
+        bindState(viewHolder, position);
     }
 
     override fun onBindViewHolder(viewHolder: VideoListEditorViewHolder, position: Int, payloads: MutableList<Any>) {
-        //A selection change only touches the checkbox
+        //A selection, group drag or position change only touches the checkbox, the badge and the buttons
         if (payloads.isNotEmpty() && payloads.all { it === PAYLOAD_SELECTION }) {
-            val v = _videos?.getOrNull(position) ?: return;
-            viewHolder.bindSelected(v.url in _selected);
+            bindState(viewHolder, position);
             return;
         }
         onBindViewHolder(viewHolder, position);
+    }
+
+    private fun bindState(viewHolder: VideoListEditorViewHolder, position: Int) {
+        val videos = _videos ?: return;
+        val v = videos.getOrNull(position) ?: return;
+        val selected = v.url in _selected;
+        val group = groupDragUrl;
+        viewHolder.bindState(selected, position == 0, position == videos.size - 1,
+            groupCount = if (group != null && v.url == group) _selected.size else 0,
+            movingWithDrag = group != null && selected && v.url != group);
+    }
+
+    /** Starts (url of the dragged selected row) or ends (null) a group drag's marks. */
+    fun setGroupDrag(url: String?) {
+        if (groupDragUrl == url)
+            return;
+        groupDragUrl = url;
+        refreshState();
+    }
+
+    /** Rebinds what depends on the position or the selection (after rows moved without a new list). */
+    fun refreshState() {
+        _videos?.let { notifyItemRangeChanged(0, it.size, PAYLOAD_SELECTION); };
     }
 
     //fork: queue-select
@@ -116,6 +147,7 @@ class VideoListEditorAdapter : RecyclerView.Adapter<VideoListEditorViewHolder> {
     fun notifyVideoRemoved(index: Int) {
         notifyItemRemoved(index);
         pruneSelection();
+        refreshState();
     }
 
     fun setPlayingUrl(url: String?) {

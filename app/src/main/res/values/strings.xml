@@ -148,6 +148,13 @@
     <string name="queue_move_selected_next">Play the selected videos right after the video that is playing</string>
     <string name="queue_move_selected_last">Move the selected videos to the end of the queue</string>
     <string name="queue_remove_selected_description">Remove the selected videos from the queue</string>
+    <string name="queue_up">Up</string>
+    <string name="queue_down">Down</string>
+    <string name="queue_move_up">Move up one place</string>
+    <string name="queue_move_down">Move down one place</string>
+    <string name="queue_move_selected_up">Move the selected videos up one place, together</string>
+    <string name="queue_move_selected_down">Move the selected videos down one place, together</string>
+    <string name="queue_group_count">%1$d videos</string>
     <string name="now_playing">Now playing</string>
     <string name="resume">Resume</string>
     <string name="clear">Clear</string>

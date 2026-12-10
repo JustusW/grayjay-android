@@ -63,11 +63,22 @@ class QueueEditorOverlay : LinearLayout {
         _editor.onVideoQueueFirst.subscribe { v -> StatePlayer.instance.moveToFirstInQueue(v) }
         _editor.onVideoQueueNext.subscribe { v -> StatePlayer.instance.addNextToQueue(v) }
         _editor.onVideoQueueLast.subscribe { v -> StatePlayer.instance.moveToLastInQueue(v) }
+        //fork: queue-select-2 - one place up / down: a block of one (the same single "move" as any block step)
+        _editor.onVideoQueueUp.subscribe { v -> StatePlayer.instance.moveBlockInQueue(listOf(v), BlockTarget.UP) }
+        _editor.onVideoQueueDown.subscribe { v -> StatePlayer.instance.moveBlockInQueue(listOf(v), BlockTarget.DOWN) }
+        //A dragged selected row takes the selection along: the block goes where it was dropped
+        _editor.onGroupDropped.subscribe { selection, dragged, draggedVideo ->
+            StatePlayer.instance.dropBlockInQueue(selection, dragged, draggedVideo);
+            //The rows only moved on screen during the drag; show the queue as it is now
+            updateQueue();
+        }
         //The selected videos as a block, in their queue order
         _editor.onSelectionChanged.subscribe { count -> updateSelection(count) }
         findViewById<View>(R.id.button_selected_first).setOnClickListener { moveSelected(BlockTarget.FIRST) }
         findViewById<View>(R.id.button_selected_next).setOnClickListener { moveSelected(BlockTarget.NEXT) }
         findViewById<View>(R.id.button_selected_last).setOnClickListener { moveSelected(BlockTarget.LAST) }
+        findViewById<View>(R.id.button_selected_up).setOnClickListener { moveSelected(BlockTarget.UP) }
+        findViewById<View>(R.id.button_selected_down).setOnClickListener { moveSelected(BlockTarget.DOWN) }
         findViewById<View>(R.id.button_selected_remove).setOnClickListener { removeSelected() }
         findViewById<View>(R.id.button_select_all).setOnClickListener { _editor.selectAll(true) }
         findViewById<View>(R.id.button_clear_selection).setOnClickListener { _editor.selectAll(false) }
@@ -88,6 +99,9 @@ class QueueEditorOverlay : LinearLayout {
         //Only rebuild the list when it differs, so a drag in progress isn't interrupted by the change it caused itself.
         //Compared by identity, not url: a link opened from outside is queued as a placeholder and later swapped for
         //the loaded video under the same url, which has to show up here too.
+        //fork: queue-select-2 - a group drag shows its own order until the drop (which updates the queue, then this)
+        if (_editor.isGroupDragging)
+            return;
         val shown = _editor.videos;
         if (shown.size != queue.size || shown.indices.any { shown[it] !== queue[it] })
             _editor.setVideos(queue, true);

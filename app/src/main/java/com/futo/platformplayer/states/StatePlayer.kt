@@ -412,6 +412,15 @@ class StatePlayer {
             onQueueChanged.emit(false);
         return steps;
     }
+    /** fork: queue-select-2 - the selection [videos] dropped where [dragged] (the dragged list) has [draggedVideo]. */
+    fun dropBlockInQueue(videos: List<IPlatformVideo>, dragged: List<IPlatformVideo>, draggedVideo: IPlatformVideo): List<BlockStep> {
+        val steps = synchronized(_queue) {
+            _queue.dropBlock(videos, dragged, draggedVideo);
+        }
+        if (steps.isNotEmpty())
+            onQueueChanged.emit(false);
+        return steps;
+    }
     /** Removes [videos], each as the queue panel's trash button does (the playing one keeps playing). */
     fun removeBlockFromQueue(videos: List<IPlatformVideo>) {
         synchronized(_queue) {

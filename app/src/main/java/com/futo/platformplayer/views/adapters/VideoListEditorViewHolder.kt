@@ -51,6 +51,10 @@ class VideoListEditorViewHolder : ViewHolder {
     private val _buttonQueueFirst: View
     private val _buttonQueueNext: View
     private val _buttonQueueLast: View
+    //fork: queue-select-2
+    private val _buttonQueueUp: View
+    private val _buttonQueueDown: View
+    private val _textGroupCount: TextView
     private var _selectable = false
 
     var video: IPlatformVideo? = null
@@ -64,6 +68,8 @@ class VideoListEditorViewHolder : ViewHolder {
     val onQueueFirst = Event1<IPlatformVideo>();
     val onQueueNext = Event1<IPlatformVideo>();
     val onQueueLast = Event1<IPlatformVideo>();
+    val onQueueUp = Event1<IPlatformVideo>();
+    val onQueueDown = Event1<IPlatformVideo>();
 
     @SuppressLint("ClickableViewAccessibility")
     constructor(view: View, touchHelper: ItemTouchHelper? = null) : super(view) {
@@ -87,11 +93,16 @@ class VideoListEditorViewHolder : ViewHolder {
         _buttonQueueFirst = view.findViewById(R.id.button_queue_first);
         _buttonQueueNext = view.findViewById(R.id.button_queue_next);
         _buttonQueueLast = view.findViewById(R.id.button_queue_last);
+        _buttonQueueUp = view.findViewById(R.id.button_queue_up);
+        _buttonQueueDown = view.findViewById(R.id.button_queue_down);
+        _textGroupCount = view.findViewById(R.id.text_group_count);
 
         _checkboxSelect.onValueChanged.subscribe { checked -> video?.let { onSelectChanged.emit(it, checked) } };
         _buttonQueueFirst.setOnClickListener { video?.let { onQueueFirst.emit(it) } };
         _buttonQueueNext.setOnClickListener { video?.let { onQueueNext.emit(it) } };
         _buttonQueueLast.setOnClickListener { video?.let { onQueueLast.emit(it) } };
+        _buttonQueueUp.setOnClickListener { video?.let { onQueueUp.emit(it) } };
+        _buttonQueueDown.setOnClickListener { video?.let { onQueueDown.emit(it) } };
 
         _imageDragDrop.setOnTouchListener { _, event ->
             if (touchHelper != null && event.action == MotionEvent.ACTION_DOWN) {
@@ -128,8 +139,7 @@ class VideoListEditorViewHolder : ViewHolder {
         if (selectable) {
             bindSelected(selected);
             //The playing video is already "next": Play next does nothing for it
-            _buttonQueueNext.isEnabled = !isPlaying;
-            _buttonQueueNext.alpha = if (isPlaying) 0.35f else 1.0f;
+            setEnabled(_buttonQueueNext, !isPlaying);
         }
         Glide.with(_imageThumbnail)
             .load(v.thumbnails.getHQThumbnail())
@@ -184,5 +194,32 @@ class VideoListEditorViewHolder : ViewHolder {
     fun bindSelected(selected: Boolean) {
         if (_checkboxSelect.value != selected)
             _checkboxSelect.value = selected;
+    }
+
+    //fork: queue-select-2
+    /**
+     * What depends on the row's place and the selection, without reloading the thumbnail: the checkbox, the buttons
+     * that can't move the row any further at the ends, and a group drag's marks ([groupCount] > 0 on the dragged row:
+     * "N videos"; [movingWithDrag] on the other selected rows, dimmed while they move along with it).
+     */
+    fun bindState(selected: Boolean, isFirst: Boolean, isLast: Boolean, groupCount: Int = 0, movingWithDrag: Boolean = false) {
+        bindSelected(selected);
+        if (!_selectable)
+            return;
+        setEnabled(_buttonQueueFirst, !isFirst);
+        setEnabled(_buttonQueueUp, !isFirst);
+        setEnabled(_buttonQueueDown, !isLast);
+        setEnabled(_buttonQueueLast, !isLast);
+        if (groupCount > 0) {
+            _textGroupCount.text = itemView.context.getString(R.string.queue_group_count, groupCount);
+            _textGroupCount.visibility = View.VISIBLE;
+        } else
+            _textGroupCount.visibility = View.GONE;
+        itemView.alpha = if (movingWithDrag) 0.3f else 1.0f;
+    }
+
+    private fun setEnabled(button: View, enabled: Boolean) {
+        button.isEnabled = enabled;
+        button.alpha = if (enabled) 1.0f else 0.35f;
     }
 }
