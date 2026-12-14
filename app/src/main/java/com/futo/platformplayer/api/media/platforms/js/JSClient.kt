@@ -165,6 +165,8 @@ open class JSClient : IPlatformClient {
         _plugin.bridge.descriptor = descriptor;
         _plugin.withDependency(context, "scripts/polyfil.js");
         _plugin.withDependency(context, "scripts/source.js");
+        val setup = if (descriptor.templateId != null) config.setup?.toRuntime(descriptor.setup) else null;
+        _plugin.withDependency("setup", "globalThis._setup = ${setup ?: "{}"}; plugin.setup = globalThis._setup;");
         _plugin.withScript(script);
         _script = script;
 
@@ -193,6 +195,8 @@ open class JSClient : IPlatformClient {
         _plugin.bridge.descriptor = descriptor;
         _plugin.withDependency(context, "scripts/polyfil.js");
         _plugin.withDependency(context, "scripts/source.js");
+        val setup = if (descriptor.templateId != null) config.setup?.toRuntime(descriptor.setup) else null;
+        _plugin.withDependency("setup", "globalThis._setup = ${setup ?: "{}"}; plugin.setup = globalThis._setup;");
         _plugin.withScript(script);
         _script = script;
 
@@ -245,7 +249,7 @@ open class JSClient : IPlatformClient {
         plugin.start();
 
         plugin.execute("plugin.config = ${Json.encodeToString(config)}");
-        plugin.execute("plugin.settings = parseSettings(${Json.encodeToString(descriptor.getSettingsWithDefaults())})");
+        plugin.execute("plugin.settings = parseSettings(${Json.encodeToString(descriptor.getSettingsWithDefaults())}, plugin.config.settings)");
 
 
         descriptor.appSettings.loadDefaults(descriptor.config);
@@ -315,7 +319,7 @@ open class JSClient : IPlatformClient {
             for(toDeclare in declareOnEnable) {
                 plugin.execute("var ${toDeclare.key} = " + Json.encodeToString(toDeclare.value));
             }
-            plugin.execute("source.enable(${Json.encodeToString(config)}, parseSettings(${Json.encodeToString(descriptor.getSettingsWithDefaults())}), ${Json.encodeToString(_injectedSaveState)})");
+            plugin.execute("source.enable(${Json.encodeToString(config)}, parseSettings(${Json.encodeToString(descriptor.getSettingsWithDefaults())}, plugin.config.settings), ${Json.encodeToString(_injectedSaveState)})");
 
             if(declareOnEnable.containsKey("__reloadData")) {
                 Logger.i(TAG, "Plugin [${config.name}] enabled with reload data: ${declareOnEnable["__reloadData"]}");
