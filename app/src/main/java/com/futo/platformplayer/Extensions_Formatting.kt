@@ -10,6 +10,8 @@ import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
 import org.jsoup.parser.Tag
 import java.lang.IllegalStateException
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.text.DecimalFormat
 import java.time.OffsetDateTime
 import java.time.temporal.ChronoUnit
@@ -23,17 +25,31 @@ val countInKilo = 1000;
 val countInMillion = countInKilo * 1000;
 val countInBillion = countInMillion * 1000;
 
+/**
+ * "32K", "32.46K", "1.5M", "3B". Always with a '.' and independent of the device locale: the K/M/B
+ * suffixes are English abbreviations, and "%.2f" under a German locale gave "32,00", which the
+ * old '0'/'.' trimming turned into "32,K". A value that rounds up to 1000 of a unit moves to the
+ * next unit ("1M", not "1000K").
+ */
 fun Long.toHumanNumber(): String {
     val v = Math.abs(this);
-    if(v >= countInBillion)
-        return "${Math.floor((this / countInBillion).toDouble()).toLong()}B"
-    if(v >= countInMillion)
-        return "${"%.2f".format((this.toDouble() / countInMillion)).trim('0').trim('.')}M"
-    if(v >= countInKilo)
-        return "${"%.2f".format((this.toDouble() / countInKilo)).trim('0').trim('.')}K"
-
-    return "${this}";
+    val sign = if (this < 0) "-" else "";
+    if(v < countInKilo)
+        return "${this}";
+    if(v < countInBillion) {
+        val kilo = humanNumberScaled(v, countInKilo.toLong());
+        if (kilo < BigDecimal(1000))
+            return sign + kilo.toPlainString() + "K";
+        val mega = humanNumberScaled(v, countInMillion.toLong());
+        if (mega < BigDecimal(1000))
+            return sign + mega.toPlainString() + "M";
+    }
+    return "${sign}${Math.max(1L, v / countInBillion)}B"
 }
+
+/** [value] / [unit] rounded half-up to at most two decimals, trailing zeros removed. */
+private fun humanNumberScaled(value: Long, unit: Long): BigDecimal =
+    BigDecimal.valueOf(value).divide(BigDecimal.valueOf(unit)).setScale(2, RoundingMode.HALF_UP).stripTrailingZeros();
 
 val decimalDigits2 = DecimalFormat("#.##");
 

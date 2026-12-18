@@ -1,0 +1,36 @@
+From f8a535a7f79a82be40ffb8a2c6e4bbab030a0a26 Mon Sep 17 00:00:00 2001
+From: Justus Wingert <justus@abi007.info>
+Date: Fri, 18 Dec 2026 22:49:33 +0100
+Subject: [PATCH 3/3] Grayjay fork: bundle as version 384
+
+The app reinstalls an embedded plugin only when its version is higher than
+the installed one, and installed apps auto-update to FUTO's published
+version (383). As 384 the fixed 383 replaces it on the next app start
+(login and settings are kept); a FUTO release above 384 replaces it again.
+---
+ YoutubeConfig.json | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/YoutubeConfig.json b/YoutubeConfig.json
+index 0885736..bb9b1a1 100644
+--- a/YoutubeConfig.json
++++ b/YoutubeConfig.json
+@@ -8,7 +8,7 @@
+ 	"repositoryUrl": "https://gitlab.futo.org/videostreaming/plugins/youtube",
+ 	"scriptUrl": "./YoutubeScript.js",
+ 
+-	"version": 383,
++	"version": 384,
+ 	"iconUrl": "./youtube.png",
+ 	"id": "35ae969a-a7db-11ed-afa1-0242ac120002",
+ 
+@@ -512,6 +512,9 @@
+ 
+ 
+ 	"changelog": {
++        "384": [
++            "Fix (Grayjay fork): recommendations under the playing video show their age when signed in, and their views when signed out"
++        ],
+         "383": [
+             "Fix: Prevent video playback errors when different YouTube player versions are loaded"
+         ],

@@ -229,6 +229,69 @@ android {
     }
 }
 
+//The stable build bundles the YouTube plugin of the submodule (FUTO's pinned commit) with the patches in
+//patches/youtube-plugin applied (see its README). The submodule itself is not touched: the patched files go into
+//a generated assets folder of the stable variants, which takes precedence over src/stable/assets.
+//Fails when the submodule isn't the expected base, a patch doesn't apply or the result isn't the expected file.
+abstract class PatchBundledPluginTask extends DefaultTask {
+    @InputDirectory @PathSensitive(PathSensitivity.RELATIVE)
+    abstract DirectoryProperty getPluginDir()
+    @InputDirectory @PathSensitive(PathSensitivity.RELATIVE)
+    abstract DirectoryProperty getPatchDir()
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDir()
+    @javax.inject.Inject
+    abstract ExecOperations getExecOperations()
+
+    static String sha256(File f) {
+        return java.security.MessageDigest.getInstance("SHA-256").digest(f.bytes).encodeHex().toString()
+    }
+
+    @TaskAction
+    void patch() {
+        def patches = patchDir.get().asFile
+        def manifest = new groovy.json.JsonSlurper().parse(new File(patches, "patches.json"))
+        def work = new File(temporaryDir, "work")
+        work.deleteDir()
+        work.mkdirs()
+        manifest.files.each { String name, Map hashes ->
+            def source = pluginDir.file(name).get().asFile
+            if (!source.exists() || sha256(source) != hashes.base)
+                throw new GradleException("${source} is not the file patches/youtube-plugin was made for (sha256 ${source.exists() ? sha256(source) : 'missing'}, expected ${hashes.base}); was the submodule moved? Rebuild the patches.")
+            new File(work, name).bytes = source.bytes
+        }
+        patches.listFiles().findAll { it.name.endsWith(".patch") }.sort { it.name }.each { patchFile ->
+            execOperations.exec {
+                workingDir work
+                //Keeps git from finding the enclosing repository, so the patch's paths are relative to the work folder
+                environment "GIT_CEILING_DIRECTORIES", work.parentFile.absolutePath
+                commandLine "git", "apply", "--whitespace=nowarn", patchFile.absolutePath
+            }
+        }
+        def out = new File(outputDir.get().asFile, manifest.assetPath as String)
+        outputDir.get().asFile.deleteDir()
+        out.mkdirs()
+        manifest.files.each { String name, Map hashes ->
+            def patched = new File(work, name)
+            if (sha256(patched) != hashes.patched)
+                throw new GradleException("Patched ${name} is not the expected file (sha256 ${sha256(patched)}, expected ${hashes.patched})")
+            new File(out, name).bytes = patched.bytes
+        }
+    }
+}
+
+def patchBundledYoutubePlugin = tasks.register("patchBundledYoutubePlugin", PatchBundledPluginTask) {
+    pluginDir = layout.projectDirectory.dir("src/stable/assets/sources/youtube")
+    patchDir = rootProject.layout.projectDirectory.dir("patches/youtube-plugin")
+    outputDir = layout.buildDirectory.dir("generated/patchedPlugins/stable")
+}
+
+androidComponents {
+    onVariants(selector().withFlavor(new kotlin.Pair("buildType", "stable"))) { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(patchBundledYoutubePlugin, { it.outputDir })
+    }
+}
+
 dependencies {
     //implementation 'com.google.dagger:dagger:2.48'
     implementation 'androidx.test:monitor:1.8.0'

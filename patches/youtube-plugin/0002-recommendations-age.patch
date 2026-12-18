@@ -1,0 +1,87 @@
+From e8b9dd296bcd4ad6d33783418104b41b62849ac3 Mon Sep 17 00:00:00 2001
+From: Justus Wingert <justus@abi007.info>
+Date: Fri, 18 Dec 2026 22:28:41 +0100
+Subject: [PATCH 2/3] Recommendations under the playing video keep their date
+ and views
+
+Signed in, the watch-next data comes from the MWEB client. Its related
+videos (videoWithContextRenderer) carry views but no publishedTimeText, so
+every recommendation arrived with uploadDate 0 and the app showed no age.
+The same /next response lists the same videos in the player end screen
+(watchNextEndScreenRenderer) with publishedTimeText; getContentRecommendations
+now fills a missing date from there. No extra request.
+
+Signed out (WEB client), the lockups give the views as a bare "5.8M" behind
+a PLAY_ARROW_OUTLINED icon in the second metadata row ("5.8M", "2y ago");
+only the first row handled that icon, so those recommendations had no views.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_015TbepXHeWqaSfi9eswYwMq
+---
+ YoutubeScript.js | 39 ++++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 38 insertions(+), 1 deletion(-)
+
+diff --git a/YoutubeScript.js b/YoutubeScript.js
+index 7ea5ecc..3acac05 100644
+--- a/YoutubeScript.js
++++ b/YoutubeScript.js
+@@ -3749,7 +3749,9 @@ source.getContentRecommendations = (url, initialData) => {
+ 		const itemSectionRenderer = extractItemSectionRenderer_Shelves(watchNextFeed);
+ 
+ 		//TODO: pages
+-		return new VideoPager(itemSectionRenderer?.videos ?? [], false);
++		const videos = itemSectionRenderer?.videos ?? [];
++		fillMissingDatesFromEndScreen(videos, initialData);
++		return new VideoPager(videos, false);
+ 	}
+ 	catch(ex) {
+ 
+@@ -3765,6 +3767,36 @@ source.getContentRecommendations = (url, initialData) => {
+ 		throw ex;
+ 	}
+ };
++//Signed in, the watch-next data comes from the MWEB client: its related videos (videoWithContextRenderer)
++//have views but no publishedTimeText, so they arrived without a date. The same response's player end
++//screen lists the same videos with their age; take it from there (no extra request).
++function fillMissingDatesFromEndScreen(videos, initialData) {
++	const endScreen = initialData?.playerOverlays?.playerOverlayRenderer?.endScreen?.watchNextEndScreenRenderer?.results;
++	if(!videos || videos.length == 0 || !endScreen || endScreen.length == 0)
++		return;
++	const ages = {};
++	for(const item of endScreen) {
++		const renderer = item?.endScreenVideoRenderer;
++		const age = extractText_String(renderer?.publishedTimeText);
++		if(renderer?.videoId && age)
++			ages[renderer.videoId] = age;
++	}
++	for(const video of videos) {
++		if(!video || video.isLive || video.datetime > 0)
++			continue;
++		const age = ages[video.id?.value];
++		if(!age)
++			continue;
++		try {
++			const timestamp = extractAgoText_Timestamp(age);
++			if(timestamp > 0)
++				video.datetime = timestamp;
++		}
++		catch(ex) {
++			log("No date from end screen age [" + age + "]: " + ex);
++		}
++	}
++}
+ 
+ //Channel
+ source.isChannelUrl = (url) => {
+@@ -10853,6 +10885,11 @@ function extractVideoLockupModel_Video(videoRenderer, contextData) {
+ 							viewCount = extractHumanNumber_Integer(matchViews[1]);
+ 							continue;
+ 						}
++						//Watch-next lockups give the views as a bare "5.8M" behind a play icon ("5.8M", "2y ago")
++						if(metadataPart?.leadingIcon?.name == "PLAY_ARROW_OUTLINED") {
++							viewCount = extractHumanNumber_Integer(partText);
++							continue;
++						}
+ 						const matchAgo = partText.match(REGEX_HUMAN_AGO);
+ 						if(matchAgo) {
+ 							date = extractAgoText_Timestamp(partText);

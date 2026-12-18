@@ -1,0 +1,196 @@
+From b5945a9691779b76f7e242126e6c650114e46367 Mon Sep 17 00:00:00 2001
+From: Justus Wingert <justus@abi007.info>
+Date: Fri, 18 Dec 2026 22:49:22 +0100
+Subject: [PATCH 1/3] FUTO's published YouTube plugin 383 on top of the pinned
+ f6146210 (379)
+
+Script: https://plugins.grayjay.app/Youtube/YoutubeScript.101edcce0136472f327424bada55f64584f1dde67c7d2d75e84313d7350afa95.js
+(the scriptUrl of https://plugins.grayjay.app/Youtube/YoutubeConfig.json, version 383,
+Last-Modified 09 Dec 2026 07:28:12 GMT, downloaded 2026-12-18T21:48Z), taken byte for
+byte; its sha256 is the 101edcce... in its name. No git ref of FUTO's plugin repo
+(gitlab.futo.org/videostreaming/plugins/youtube, last fetched at 854e273 = 381) has it.
+
+Config: the repo's 379 config with version 383 and the published changelog entries
+380 and 383. Everything else in the published config is the same except what FUTO's
+publishing adds (hashed scriptUrl/iconUrl, scriptSignature, scriptPublicKey), which
+stays in the repo form ("./YoutubeScript.js", "./youtube.png", unsigned).
+---
+ YoutubeConfig.json |  8 +++++-
+ YoutubeScript.js   | 62 +++++++++++++++-------------------------------
+ 2 files changed, 27 insertions(+), 43 deletions(-)
+
+diff --git a/YoutubeConfig.json b/YoutubeConfig.json
+index 0aa3f64..0885736 100644
+--- a/YoutubeConfig.json
++++ b/YoutubeConfig.json
+@@ -8,7 +8,7 @@
+ 	"repositoryUrl": "https://gitlab.futo.org/videostreaming/plugins/youtube",
+ 	"scriptUrl": "./YoutubeScript.js",
+ 
+-	"version": 379,
++	"version": 383,
+ 	"iconUrl": "./youtube.png",
+ 	"id": "35ae969a-a7db-11ed-afa1-0242ac120002",
+ 
+@@ -512,6 +512,12 @@
+ 
+ 
+ 	"changelog": {
++        "383": [
++            "Fix: Prevent video playback errors when different YouTube player versions are loaded"
++        ],
++        "380": [
++            "Fix: Restore the previous YouTube news fallback in place of Gaming/Music; preserve Harbor Home and its setting"
++        ],
+         "379": [
+             "Feature: Harbor Home fallback with feed sort 3 when YouTube Home is empty",
+             "Improvement: YouTube public category feeds as an additional Home fallback",
+diff --git a/YoutubeScript.js b/YoutubeScript.js
+index b1a086a..7ea5ecc 100644
+--- a/YoutubeScript.js
++++ b/YoutubeScript.js
+@@ -747,7 +747,6 @@ source.getPolycentricTrending = () => getHarborHome();
+ const HARBOR_HOME_URL = "https://srv.harbor.social/polycentric.v2.FeedsService/GetAttributedToFeed";
+ let harborHomeCache = null;
+ let harborHomeRetryAfter = 0;
+-let youtubeCategoryHomeCache = null;
+ const homeVideoMetadata = new Map();
+ function readProtoFields(bytes) {
+     const fields = {};
+@@ -911,43 +910,13 @@ function getHarborHome() {
+     }
+     return new FallbackHomePager(harborHomeCache.rows);
+ }
+-function getYouTubeCategoryHome() {
+-    if(!youtubeCategoryHomeCache || Date.now() >= youtubeCategoryHomeCache.expires) {
+-        const categories = [];
+-        for(const category of ["gaming", "music"]) {
+-            const rows = [];
+-            try {
+-                const data = requestInitialData(URL_BASE + "/" + category, false, false);
+-                const visit = value => {
+-                    if(!value || typeof value !== "object") return;
+-                    const card = value.videoCardRenderer ?? value.defaultPromoPanelRenderer;
+-                    const id = card?.videoId ?? card?.navigationEndpoint?.watchEndpoint?.videoId;
+-                    if(typeof id === "string" && /^[\w-]{11}$/.test(id)) rows.push({url: URL_BASE + "/watch?v=" + id});
+-                    for(const child of Object.values(value)) visit(child);
+-                };
+-                visit(data);
+-            } catch(ex) { log("YouTube category feed unavailable: " + category); }
+-            categories.push(rows);
+-        }
+-        const rows = [];
+-        for(let i = 0; i < Math.max(...categories.map(items => items.length)); i++)
+-            for(const items of categories) if(items[i]) rows.push(items[i]);
+-        youtubeCategoryHomeCache = {rows: uniqueHomeVideos(rows), expires: Date.now() + 10 * 60 * 1000};
+-    }
+-    return new FallbackHomePager(youtubeCategoryHomeCache.rows);
+-}
+-
+-const URL_TRENDING_CHANNEL = "https://www.youtube.com/channel/UCYfdidRxbB8Qhf0Nx7ioOYw;";
++const URL_TRENDING_CHANNEL = "https://www.youtube.com/channel/UCYfdidRxbB8Qhf0Nx7ioOYw";
+ 	//"https://www.youtube.com/channel/UCF0pVplsI8R5kcAqgtoRqoA"; //Trending channel
+-	//"https://www.youtube.com/channel/UCYfdidRxbB8Qhf0Nx7ioOYw;" //News channel
++	//"https://www.youtube.com/channel/UCYfdidRxbB8Qhf0Nx7ioOYw" //News channel
+ source.getTrending = () => {
+-    try {
+-        const categories = getYouTubeCategoryHome();
+-        if(categories.results.length) return categories;
+-    } catch(ex) { log("YouTube category fallback unavailable"); }
+ 	const initialData = requestInitialData(URL_TRENDING_CHANNEL, false, false);
+ 	if(!initialData)
+-	    throw new ScriptException("No channel data found for: " + url);
++	    throw new ScriptException("No channel data found for: " + URL_TRENDING_CHANNEL);
+ 
+ 	const errorAlerts = initialData?.alerts?.filter(x=>x.alertRenderer?.type == "ERROR") ?? [];
+ 	if(errorAlerts.length > 0){
+@@ -1006,8 +975,8 @@ source.getTrending = () => {
+ 		log("Failed to get trending: " + ex);
+ 	}
+ 
+-	const channel = extractChannel_PlatformChannel(initialData, "https://www.youtube.com/channel/UCF0pVplsI8R5kcAqgtoRqoA", {
+-		id: "UCF0pVplsI8R5kcAqgtoRqoA"
++	const channel = extractChannel_PlatformChannel(initialData, URL_TRENDING_CHANNEL, {
++		id: "UCYfdidRxbB8Qhf0Nx7ioOYw"
+ 	});
+ 	const allowShorts = false;
+ 	const contextData = {
+@@ -1126,7 +1095,7 @@ source.searchChannelContents = function(channelUrl, query, type, order, filters)
+ 		console.log("Tabs", tabs);
+ 	}
+ 
+-	const tab = tabs.find(x=>x.title == "Search");
++	const tab = tabs.find(x=>x.url?.split(/[?#]/)[0].endsWith("/search") || x.title == "Search");
+ 
+ 	if(tab)
+ 		return new RichGridPager(tab, {}, USE_MOBILE_PAGES, true);
+@@ -10225,6 +10194,7 @@ function extractSingleColumnBrowseResultsRenderer_Tabs(renderer, contextData) {
+ 		if(tabResult) {
+ 			tabResult.isDefault = !!isDefault;
+ 			tabResult.title = title;
++			tabResult.url = tabRenderer.endpoint?.commandMetadata?.webCommandMetadata?.url;
+ 			tabs.push(tabResult);
+ 		}
+ 	}
+@@ -10272,6 +10242,7 @@ function extractTwoColumnBrowseResultsRenderer_Tabs(renderer, contextData) {
+ 		if(tabResult) {
+ 			tabResult.isDefault = !!isDefault;
+ 			tabResult.title = title;
++			tabResult.url = tabRenderer.endpoint?.commandMetadata?.webCommandMetadata?.url;
+ 			tabs.push(tabResult);
+ 		}
+ 	}
+@@ -11016,9 +10987,13 @@ function extractShortLockupViewModel_Video(videoRenderer, contextData) {
+ 	if(!id)
+ 		return null;
+ 
++	const title = extractText_String(videoRenderer.overlayMetadata?.primaryText);
++	if(!title)
++		return null;
++
+ 		return new PlatformVideo({
+ 			id: new PlatformID(PLATFORM, id, config.id),
+-			name: escapeUnicode(extractText_String(videoRenderer.overlayMetadata.primaryText.content)),
++			name: escapeUnicode(title),
+ 			thumbnails: extractThumbnail_Thumbnails(videoRenderer.thumbnail ?? videoRenderer.thumbnailViewModel?.thumbnailViewModel?.image),
+ 			author: author,
+ 			uploadDate: undefined,//parseInt(extractAgoText_Timestamp(videoRenderer.publishedTimeText.simpleText)),
+@@ -12300,15 +12275,18 @@ function getVirtualizedPlayer(jsUrl, playerjs, extractFunctions, noDecrypts, cod
+ 			"/*\n")
+ 		.replace("})(_yt_player)", extraction + "}).call(this, _yt_player)");
+ 
++	const playerWindow = currentJSDOM.window;
+ 	const playerScope = new Function("return (function(){\n\t" + 
+ 		"let playerScope = {}\n" +
+ 		playerJsToUse + "\n" +
+ 		"return playerScope;" +
+-	"}).call(this)").call(currentJSDOM.window);
++	"}).call(this)").call(playerWindow);
+ 
+ 
+ 	if(!noDecrypts) {
+-		if(typeof playerScope[nDecryptDescriptor?.name] !== "function")
++		const nDecryptFunction = playerScope[nDecryptDescriptor?.name];
++		const sigDecryptFunction = playerScope[sigDecryptDescriptor?.name];
++		if(typeof nDecryptFunction !== "function")
+ 			throw new ScriptException("N decryptor function [" + nDecryptDescriptor?.name + "] is not available [" + getJsUrlHash(jsUrl) + "]");
+ 
+ 		playerScope.decryptSig = function(sig) {
+@@ -12329,7 +12307,7 @@ function getVirtualizedPlayer(jsUrl, playerjs, extractFunctions, noDecrypts, cod
+ 				}
+ 				if(IS_TESTING)
+ 					console.log("decryptSig", sig);
+-				return playerScope[sigDecryptDescriptor.name](...paras);
++				return Reflect.apply(sigDecryptFunction, playerWindow, paras);
+ 			} catch(ex) {
+ 				log("decryptSig fallback to passthrough: " + ex);
+ 				return sig;
+@@ -12347,7 +12325,7 @@ function getVirtualizedPlayer(jsUrl, playerjs, extractFunctions, noDecrypts, cod
+ 			}
+ 			if(IS_TESTING)
+ 				console.log("decryptN", nParam);
+-			return playerScope[nDecryptDescriptor.name](...paras);
++			return Reflect.apply(nDecryptFunction, playerWindow, paras);
+ 		}
+ 	}
+ 

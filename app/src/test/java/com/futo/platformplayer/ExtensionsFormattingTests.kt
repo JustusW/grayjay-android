@@ -6,6 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
+import java.util.Locale
 
 class ExtensionsFormattingTests {
 
@@ -18,6 +19,40 @@ class ExtensionsFormattingTests {
         assertEquals("500", 500L.toHumanNumber())
         assertEquals("0", 0L.toHumanNumber())
         assertEquals("-1K", (-1000L).toHumanNumber())
+    }
+
+    @Test
+    fun testToHumanNumberUnderGermanLocale() {
+        //The phone showed "32,K views": "%.2f" gave "32,00" and the '0'/'.' trim left the comma
+        val previous = Locale.getDefault()
+        try {
+            for (locale in listOf(Locale.GERMANY, Locale.GERMAN, Locale.FRANCE, Locale.US)) {
+                Locale.setDefault(locale)
+                assertEquals("32K", 32000L.toHumanNumber())
+                assertEquals("189K", 189000L.toHumanNumber())
+                assertEquals("32.46K", 32457L.toHumanNumber())
+                assertEquals("32.4K", 32400L.toHumanNumber())
+                assertEquals("100K", 100000L.toHumanNumber())
+                assertEquals("1.5M", 1500000L.toHumanNumber())
+                assertEquals("1.25M", 1249999L.toHumanNumber())
+                assertEquals("8", 8L.toHumanNumber())
+                assertEquals("999", 999L.toHumanNumber())
+                assertEquals("-32.5K", (-32500L).toHumanNumber())
+            }
+        } finally {
+            Locale.setDefault(previous)
+        }
+    }
+
+    @Test
+    fun testToHumanNumberRoundsUpIntoTheNextUnit() {
+        assertEquals("999.99K", 999994L.toHumanNumber())
+        assertEquals("1M", 999995L.toHumanNumber())
+        assertEquals("1M", 999999L.toHumanNumber())
+        assertEquals("999.99M", 999994999L.toHumanNumber())
+        assertEquals("1B", 999995000L.toHumanNumber())
+        assertEquals("2B", 2500000000L.toHumanNumber())
+        assertEquals("-1M", (-999999L).toHumanNumber())
     }
 
     @Test
