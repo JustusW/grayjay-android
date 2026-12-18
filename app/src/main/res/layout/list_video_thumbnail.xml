@@ -266,21 +266,40 @@
                 app:layout_constraintTop_toBottomOf="@id/text_video_name"
                 android:layout_marginStart="4dp" />
 
+            <!-- Views and age share one line; when it is too narrow the views shorten ("57K vi…")
+                 and the age stays whole. -->
             <TextView
                 android:id="@+id/text_video_metadata"
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:gravity="center_vertical"
+                android:textSize="10dp"
+                android:textColor="@color/gray_e0"
+                android:fontFamily="@font/inter_extra_light"
+                tools:text="57K views"
+                app:layout_constrainedWidth="true"
+                app:layout_constraintHorizontal_bias="0"
+                app:layout_constraintHorizontal_chainStyle="packed"
+                app:layout_constraintLeft_toRightOf="@id/image_channel_thumbnail"
+                app:layout_constraintTop_toBottomOf="@id/text_channel_name"
+                app:layout_constraintRight_toLeftOf="@id/text_video_age"
+                android:layout_marginStart="4dp"/>
+
+            <TextView
+                android:id="@+id/text_video_age"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
                 android:maxLines="1"
                 android:gravity="center_vertical"
                 android:textSize="10dp"
                 android:textColor="@color/gray_e0"
                 android:fontFamily="@font/inter_extra_light"
-                tools:text="57K views • 1 day ago"
-                app:layout_constraintLeft_toRightOf="@id/image_channel_thumbnail"
+                tools:text=" • 1 day ago"
+                app:layout_constraintLeft_toRightOf="@id/text_video_metadata"
                 app:layout_constraintTop_toBottomOf="@id/text_channel_name"
-                app:layout_constraintRight_toRightOf="parent"
-                android:layout_marginStart="4dp"/>
+                app:layout_constraintRight_toRightOf="parent" />
 
         </androidx.constraintlayout.widget.ConstraintLayout>
     </LinearLayout>

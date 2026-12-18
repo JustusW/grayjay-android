@@ -49,6 +49,8 @@ open class PreviewVideoView : LinearLayout {
     protected val _textVideoName: TextView
     protected val _textChannelName: TextView
     protected val _textVideoMetadata: TextView
+    //Only list_video_thumbnail has it: there the age sits in its own view so it is never cut off
+    protected val _textVideoAge: TextView?
     protected val _containerDuration: LinearLayout;
     protected val _textVideoDuration: TextView;
     protected var _playerVideoThumbnail: FutoThumbnailPlayer? = null;
@@ -91,6 +93,7 @@ open class PreviewVideoView : LinearLayout {
         _textVideoName = findViewById(R.id.text_video_name)
         _textChannelName = findViewById(R.id.text_channel_name)
         _textVideoMetadata = findViewById(R.id.text_video_metadata)
+        _textVideoAge = findViewById(R.id.text_video_age)
         _textVideoDuration = findViewById(R.id.thumbnail_duration);
         _containerDuration = findViewById(R.id.thumbnail_duration_container);
         _containerLive = findViewById(R.id.thumbnail_live_container);
@@ -114,6 +117,7 @@ open class PreviewVideoView : LinearLayout {
         _imageChannel.setOnClickListener { currentVideo?.let { onChannelClicked.emit(it.author) }  };
         _textChannelName.setOnClickListener { currentVideo?.let { onChannelClicked.emit(it.author) }  };
         _textVideoMetadata.setOnClickListener { currentVideo?.let { onChannelClicked.emit(it.author) }  };
+        _textVideoAge?.setOnClickListener { currentVideo?.let { onChannelClicked.emit(it.author) }  };
         _button_add_to.setOnClickListener { currentVideo?.let { onAddToClicked.emit(it) } };
         _button_add_to_queue.setOnClickListener { currentVideo?.let { onAddToQueueClicked.emit(it) } };
         _button_play_next?.setOnClickListener { currentVideo?.let { StatePlayer.instance.addNextToQueue(it) } };
@@ -183,17 +187,16 @@ open class PreviewVideoView : LinearLayout {
         var metadata = ""
         if (content is IPlatformVideo && content.viewCount > 0) {
             if(content.isLive)
-                metadata += "${content.viewCount.toHumanNumber()} ${context.getString(R.string.watching)} • ";
+                metadata = "${content.viewCount.toHumanNumber()} ${context.getString(R.string.watching)}";
             else
-                metadata += "${content.viewCount.toHumanNumber()} ${context.getString(R.string.views)} • ";
+                metadata = "${content.viewCount.toHumanNumber()} ${context.getString(R.string.views)}";
         }
 
         var timeMeta = if(isPlanned) {
             val ago = content.datetime?.toHumanNowDiffString(true) ?: ""
             context.getString(R.string.available_in) + " $ago";
         } else {
-            val ago = content.datetime?.toHumanNowDiffString() ?: ""
-            if (ago.isNotBlank()) ago + " ago" else ago;
+            PreviewMetadataText.ageText(content.datetime)
         }
 
         if(content is IPlatformVideo) {
@@ -248,7 +251,14 @@ open class PreviewVideoView : LinearLayout {
             _timeBar?.visibility = GONE;
         }
 
-        _textVideoMetadata.text = metadata + timeMeta;
+        val textVideoAge = _textVideoAge
+        if (textVideoAge != null) {
+            val (views, age) = PreviewMetadataText.split(metadata, timeMeta)
+            _textVideoMetadata.text = views
+            textVideoAge.text = age
+            textVideoAge.visibility = if (age.isNotEmpty()) VISIBLE else GONE
+        } else
+            _textVideoMetadata.text = PreviewMetadataText.joined(metadata, timeMeta);
     }
 
     open suspend fun preview(video: IPlatformContentDetails?, paused: Boolean) {
