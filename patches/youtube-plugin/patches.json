@@ -4,11 +4,11 @@
   "files": {
     "YoutubeScript.js": {
       "base": "2b0535edfbcb066c10c0f354b1a25f11d55410b314efce6e92a04115acbd4733",
-      "patched": "de6e55aa9669ac750e3b6f62fec7df6d9d39e534099e35ad69bf8563f5286751"
+      "patched": "e5ef46ebb77b247d6dc1cee8181e35b195cda58ba6e31c8135247f5a3e349fb3"
     },
     "YoutubeConfig.json": {
       "base": "138f4ba951e986e2e85e733e30a0d1d3a57ea859a834344df580f69e734309a7",
-      "patched": "0080ae6155cc05cf0c61d1efef4cd821f4a95d26c203e8c09136b635770940b5"
+      "patched": "d873f92957f5ba96faaedaeb7b807c14399270125f49d2e918d67ba49b58895f"
     }
   }
 }

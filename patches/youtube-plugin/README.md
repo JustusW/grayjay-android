@@ -10,14 +10,16 @@ submodule's working tree is not touched.
 
 | Patch | What |
 |---|---|
-| 0001-futo-published-383.patch | FUTO's published 383: the script byte for byte from https://plugins.grayjay.app/Youtube/YoutubeScript.101edcce0136472f327424bada55f64584f1dde67c7d2d75e84313d7350afa95.js (sha256 101edcce…, the scriptUrl of the published YoutubeConfig.json, Last-Modified 09 Dec 2026, downloaded 18 Dec 2026). No git ref of FUTO's plugin repo has it. Config: version 383 and its changelog; scriptUrl/iconUrl/signature stay in the repo form (unsigned) |
-| 0002-recommendations-age.patch | Recommendations under the playing video: a missing date is filled from the same /next response's end screen (signed in, MWEB has no publishedTimeText); views behind the play icon in a lockup's second row (signed out) |
-| 0003-bundle-as-384.patch | Version 384, so the bundled plugin replaces FUTO's 383 that installed apps auto-updated to (the app reinstalls an embedded plugin only when it is newer). A FUTO release above 384 replaces it again |
+| 0001-futo-published-384.patch | FUTO's published 384: the script byte for byte from https://plugins.grayjay.app/Youtube/YoutubeScript.dd0ab098b4647123e1e930eff18c9d62e36b125645179d74dcf40bf4aa064859.js (sha256 dd0ab098…, the scriptUrl of the published YoutubeConfig.json, Last-Modified 22 Dec 2026, downloaded 24 Dec 2026), which is the YoutubeScript.js of FUTO's git commit 8ddf4479 (master, 22 Dec 2026). Both files are 8ddf4479's; the config is its repo form (scriptUrl/iconUrl/signature unsigned), the published one differs only there |
+| 0002-recommendations-age.patch | Recommendations under the playing video: a missing date is filled from the same /next response's end screen (signed in, MWEB has no publishedTimeText); views behind the play icon in a lockup's second row (signed out). FUTO's 384 has neither |
+| 0003-bundle-as-385.patch | Version 385, so the bundled plugin replaces the fork's earlier 384 (FUTO's 383 + 0002) and FUTO's 384 (the app reinstalls an embedded plugin only when it is newer, and auto-updates only to a higher published version). FUTO's 385 does not replace it; a FUTO release above 385 does |
 
 The build fails when the submodule's files are not the expected base, when a patch
 does not apply, or when the result is not the expected file (`patches.json` holds
 the sha256 of base and result). To move to a newer FUTO version: rebuild the
-patches against it (0001 may then be dropped) and update `patches.json`.
+patches against it (0001 may then be dropped) and update `patches.json`. Watch
+for FUTO publishing the version 0003 labels (now 385): phones on the fork do not
+get that one, so rebuild on it and label one higher.
 
 The patches carry CRLF lines like the plugin's files; `.gitattributes` keeps them
 byte for byte (`-text`).

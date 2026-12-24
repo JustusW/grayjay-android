@@ -1,8 +1,8 @@
-From e8b9dd296bcd4ad6d33783418104b41b62849ac3 Mon Sep 17 00:00:00 2001
+From 1a6bdfb09159925820907e7b180aac05c5de68bf Mon Sep 17 00:00:00 2001
 From: Justus Wingert <justus@abi007.info>
 Date: Fri, 18 Dec 2026 22:28:41 +0100
-Subject: [PATCH 2/3] Recommendations under the playing video keep their date
- and views
+Subject: [PATCH] Recommendations under the playing video keep their date and
+ views
 
 Signed in, the watch-next data comes from the MWEB client. Its related
 videos (videoWithContextRenderer) carry views but no publishedTimeText, so
@@ -22,10 +22,10 @@ Claude-Session: https://claude.ai/code/session_015TbepXHeWqaSfi9eswYwMq
  1 file changed, 38 insertions(+), 1 deletion(-)
 
 diff --git a/YoutubeScript.js b/YoutubeScript.js
-index 7ea5ecc..3acac05 100644
+index e121fa6..6ecbd6b 100644
 --- a/YoutubeScript.js
 +++ b/YoutubeScript.js
-@@ -3749,7 +3749,9 @@ source.getContentRecommendations = (url, initialData) => {
+@@ -3762,7 +3762,9 @@ source.getContentRecommendations = (url, initialData) => {
  		const itemSectionRenderer = extractItemSectionRenderer_Shelves(watchNextFeed);
  
  		//TODO: pages
@@ -36,7 +36,7 @@ index 7ea5ecc..3acac05 100644
  	}
  	catch(ex) {
  
-@@ -3765,6 +3767,36 @@ source.getContentRecommendations = (url, initialData) => {
+@@ -3778,6 +3780,36 @@ source.getContentRecommendations = (url, initialData) => {
  		throw ex;
  	}
  };
@@ -73,7 +73,7 @@ index 7ea5ecc..3acac05 100644
  
  //Channel
  source.isChannelUrl = (url) => {
-@@ -10853,6 +10885,11 @@ function extractVideoLockupModel_Video(videoRenderer, contextData) {
+@@ -10883,6 +10915,11 @@ function extractVideoLockupModel_Video(videoRenderer, contextData) {
  							viewCount = extractHumanNumber_Integer(matchViews[1]);
  							continue;
  						}
@@ -85,3 +85,6 @@ index 7ea5ecc..3acac05 100644
  						const matchAgo = partText.match(REGEX_HUMAN_AGO);
  						if(matchAgo) {
  							date = extractAgoText_Timestamp(partText);
+-- 
+2.45.1.windows.1
+

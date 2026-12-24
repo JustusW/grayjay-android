@@ -1,0 +1,41 @@
+From 61a028f7a2ec804602e196ef922818dbdbff509f Mon Sep 17 00:00:00 2001
+From: Justus Wingert <justus@abi007.info>
+Date: Thu, 24 Dec 2026 06:06:42 +0100
+Subject: [PATCH] Grayjay fork: bundle as version 385
+
+The app reinstalls an embedded plugin only when its version is higher than
+the installed one, and installed apps auto-update a plugin only to a higher
+published version. Phones on the fork have its 384 (FUTO's 383 + the fix),
+so FUTO's own 384 never reaches them. As 385 the fixed 384 replaces it on
+the next app start (login and settings are kept). FUTO's 385 will not
+replace it either; a FUTO release above 385 does (without the fix).
+---
+ YoutubeConfig.json | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/YoutubeConfig.json b/YoutubeConfig.json
+index 532df87..e4967e8 100644
+--- a/YoutubeConfig.json
++++ b/YoutubeConfig.json
+@@ -8,7 +8,7 @@
+ 	"repositoryUrl": "https://gitlab.futo.org/videostreaming/plugins/youtube",
+ 	"scriptUrl": "./YoutubeScript.js",
+ 
+-	"version": 384,
++	"version": 385,
+ 	"iconUrl": "./youtube.png",
+ 	"id": "35ae969a-a7db-11ed-afa1-0242ac120002",
+ 
+@@ -512,6 +512,9 @@
+ 
+ 
+ 	"changelog": {
++        "385": [
++            "Fix (Grayjay fork): recommendations under the playing video show their age when signed in, and their views when signed out"
++        ],
+         "384": [
+             "Improvement: Peek channel now filters shorts out by default",
+ 			"Fix: Alternative date location for logged in users on video details",
+-- 
+2.45.1.windows.1
+

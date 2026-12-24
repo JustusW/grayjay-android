@@ -1,26 +1,32 @@
-From b5945a9691779b76f7e242126e6c650114e46367 Mon Sep 17 00:00:00 2001
+From b4e8955a306dc20435e8d66e669eba4d0885296a Mon Sep 17 00:00:00 2001
 From: Justus Wingert <justus@abi007.info>
-Date: Fri, 18 Dec 2026 22:49:22 +0100
-Subject: [PATCH 1/3] FUTO's published YouTube plugin 383 on top of the pinned
+Date: Thu, 24 Dec 2026 06:06:20 +0100
+Subject: [PATCH] FUTO's published YouTube plugin 384 on top of the pinned
  f6146210 (379)
 
-Script: https://plugins.grayjay.app/Youtube/YoutubeScript.101edcce0136472f327424bada55f64584f1dde67c7d2d75e84313d7350afa95.js
-(the scriptUrl of https://plugins.grayjay.app/Youtube/YoutubeConfig.json, version 383,
-Last-Modified 09 Dec 2026 07:28:12 GMT, downloaded 2026-12-18T21:48Z), taken byte for
-byte; its sha256 is the 101edcce... in its name. No git ref of FUTO's plugin repo
-(gitlab.futo.org/videostreaming/plugins/youtube, last fetched at 854e273 = 381) has it.
+Script: https://plugins.grayjay.app/Youtube/YoutubeScript.dd0ab098b4647123e1e930eff18c9d62e36b125645179d74dcf40bf4aa064859.js
+(the scriptUrl of https://plugins.grayjay.app/Youtube/YoutubeConfig.json, version 384,
+Last-Modified 22 Dec 2026 14:42:45 GMT, downloaded 2026-12-24T05:01Z); its sha256 is the
+dd0ab098... in its name. It is byte for byte the YoutubeScript.js of FUTO's git commit
+8ddf4479fae89788d14ae618e2d3bf0b50d20625 (gitlab.futo.org/videostreaming/plugins/youtube
+master, 22 Dec 2026, "Peek channel fixes, date missing for some video details fix"),
+which this patch takes both files from.
 
-Config: the repo's 379 config with version 383 and the published changelog entries
-380 and 383. Everything else in the published config is the same except what FUTO's
-publishing adds (hashed scriptUrl/iconUrl, scriptSignature, scriptPublicKey), which
-stays in the repo form ("./YoutubeScript.js", "./youtube.png", unsigned).
+Config: 8ddf4479's YoutubeConfig.json, the repo form (version 384 and its changelog). The
+published config differs from it only in what FUTO's publishing adds (hashed
+scriptUrl/iconUrl, scriptSignature, scriptPublicKey), which stays in the repo form
+("./YoutubeScript.js", "./youtube.png", unsigned).
+
+384 over 383: the playing video's date, signed in (MWEB), falls back to the description
+header's publishDate; peekChannelContents takes "published" over "updated" and is meant to
+skip shorts; extractHumanNumber_Integer reads lowercase suffixes ("5.8m").
 ---
- YoutubeConfig.json |  8 +++++-
- YoutubeScript.js   | 62 +++++++++++++++-------------------------------
- 2 files changed, 27 insertions(+), 43 deletions(-)
+ YoutubeConfig.json | 13 +++++-
+ YoutubeScript.js   | 98 +++++++++++++++++++++++++---------------------
+ 2 files changed, 65 insertions(+), 46 deletions(-)
 
 diff --git a/YoutubeConfig.json b/YoutubeConfig.json
-index 0aa3f64..0885736 100644
+index 0aa3f64..532df87 100644
 --- a/YoutubeConfig.json
 +++ b/YoutubeConfig.json
 @@ -8,7 +8,7 @@
@@ -28,14 +34,19 @@ index 0aa3f64..0885736 100644
  	"scriptUrl": "./YoutubeScript.js",
  
 -	"version": 379,
-+	"version": 383,
++	"version": 384,
  	"iconUrl": "./youtube.png",
  	"id": "35ae969a-a7db-11ed-afa1-0242ac120002",
  
-@@ -512,6 +512,12 @@
+@@ -512,6 +512,17 @@
  
  
  	"changelog": {
++        "384": [
++            "Improvement: Peek channel now filters shorts out by default",
++			"Fix: Alternative date location for logged in users on video details",
++			"Fix: Peek channel fix where some dates might be wrong"
++        ],
 +        "383": [
 +            "Fix: Prevent video playback errors when different YouTube player versions are loaded"
 +        ],
@@ -46,7 +57,7 @@ index 0aa3f64..0885736 100644
              "Feature: Harbor Home fallback with feed sort 3 when YouTube Home is empty",
              "Improvement: YouTube public category feeds as an additional Home fallback",
 diff --git a/YoutubeScript.js b/YoutubeScript.js
-index b1a086a..7ea5ecc 100644
+index b1a086a..e121fa6 100644
 --- a/YoutubeScript.js
 +++ b/YoutubeScript.js
 @@ -747,7 +747,6 @@ source.getPolycentricTrending = () => getHarborHome();
@@ -124,7 +135,64 @@ index b1a086a..7ea5ecc 100644
  
  	if(tab)
  		return new RichGridPager(tab, {}, USE_MOBILE_PAGES, true);
-@@ -10225,6 +10194,7 @@ function extractSingleColumnBrowseResultsRenderer_Tabs(renderer, contextData) {
+@@ -3304,6 +3273,19 @@ function extractVideoDetailsInitialData_SingleColumn_Metadata(initialData, known
+ 		});
+ 	}
+ 
++	try {
++		if(!video.datetime || video.datetime <= 0) {
++			const header = initialData.engagementPanels
++				?.flatMap(x=>x.engagementPanelSectionListRenderer?.content?.structuredDescriptionContentRenderer?.items ?? [])
++				.find(x=>x.videoDescriptionHeaderRenderer)?.videoDescriptionHeaderRenderer;
++			const date = extractDate_Timestamp(extractText_String(header?.publishDate));
++			if(date > 0)
++				video.datetime = date;
++		}
++	} catch(ex) {
++		//Just don't want it to cause issues for now.
++	}
++
+ 	return video;
+ }
+ function getVideoDetailsHtml(url, useLogin) {
+@@ -4000,6 +3982,23 @@ source.peekChannelContents = function(url, type, allowChannelFetch) {
+ 		if(!statistics && community)
+ 			statistics = findTag(community, "media:statistics");
+ 
++		let videoUrl = entry.children.find(x=>x.name == "link").attributes["href"];
++		if(videoUrl.indexOf("/shorts/"))
++			continue;
++
++		let dateToUse = 0;
++		try {
++			dateToUse = parseInt(new Date(entry.children.find(x=>x.name == "published").value).getTime() / 1000);
++		}
++		catch(ex) {
++			//Just dont cause issues.
++		}
++		
++		//Old fallback
++		if(!dateToUse || dateToUse <= 0)
++			dateToUse = parseInt(new Date(entry.children.find(x=>x.name == "updated").value).getTime() / 1000);
++		
++
+         videos.push(new PlatformVideo({
+ 			id: new PlatformID(PLATFORM, entry.children.find(x=>x.name == 'yt:videoid').value, config.id),
+ 			name: escapeUnicode(group.children.find(x=>x.name == 'media:title').value),
+@@ -4007,10 +4006,10 @@ source.peekChannelContents = function(url, type, allowChannelFetch) {
+ 			    new Thumbnail(thumbnail?.attributes["url"], 1)
+ 			]),
+ 			author: author,
+-			uploadDate: parseInt(new Date(entry.children.find(x=>x.name == "updated").value).getTime() / 1000),
++			uploadDate: dateToUse,
+ 			duration: 0,
+ 			viewCount: (statistics) ? (parseInt(statistics.attributes["views"]) ?? 0) : 0,
+-			url: entry.children.find(x=>x.name == "link").attributes["href"],
++			url: videoUrl,
+ 			isLive: false
+ 		}));
+     }
+@@ -10225,6 +10224,7 @@ function extractSingleColumnBrowseResultsRenderer_Tabs(renderer, contextData) {
  		if(tabResult) {
  			tabResult.isDefault = !!isDefault;
  			tabResult.title = title;
@@ -132,7 +200,7 @@ index b1a086a..7ea5ecc 100644
  			tabs.push(tabResult);
  		}
  	}
-@@ -10272,6 +10242,7 @@ function extractTwoColumnBrowseResultsRenderer_Tabs(renderer, contextData) {
+@@ -10272,6 +10272,7 @@ function extractTwoColumnBrowseResultsRenderer_Tabs(renderer, contextData) {
  		if(tabResult) {
  			tabResult.isDefault = !!isDefault;
  			tabResult.title = title;
@@ -140,7 +208,7 @@ index b1a086a..7ea5ecc 100644
  			tabs.push(tabResult);
  		}
  	}
-@@ -11016,9 +10987,13 @@ function extractShortLockupViewModel_Video(videoRenderer, contextData) {
+@@ -11016,9 +11017,13 @@ function extractShortLockupViewModel_Video(videoRenderer, contextData) {
  	if(!id)
  		return null;
  
@@ -155,7 +223,16 @@ index b1a086a..7ea5ecc 100644
  			thumbnails: extractThumbnail_Thumbnails(videoRenderer.thumbnail ?? videoRenderer.thumbnailViewModel?.thumbnailViewModel?.image),
  			author: author,
  			uploadDate: undefined,//parseInt(extractAgoText_Timestamp(videoRenderer.publishedTimeText.simpleText)),
-@@ -12300,15 +12275,18 @@ function getVirtualizedPlayer(jsUrl, playerjs, extractFunctions, noDecrypts, cod
+@@ -11514,7 +11519,7 @@ function extractHumanNumber_Integer(str) {
+ 
+ 	const value = parseFloat(match[1].replaceAll(",",""));
+ 	
+-	switch(match[2]) {
++	switch(match[2].toUpperCase()) {
+ 		case "T":
+ 			return parseInt(1000000000000 * value);
+ 		case "B":
+@@ -12300,15 +12305,18 @@ function getVirtualizedPlayer(jsUrl, playerjs, extractFunctions, noDecrypts, cod
  			"/*\n")
  		.replace("})(_yt_player)", extraction + "}).call(this, _yt_player)");
  
@@ -176,7 +253,7 @@ index b1a086a..7ea5ecc 100644
  			throw new ScriptException("N decryptor function [" + nDecryptDescriptor?.name + "] is not available [" + getJsUrlHash(jsUrl) + "]");
  
  		playerScope.decryptSig = function(sig) {
-@@ -12329,7 +12307,7 @@ function getVirtualizedPlayer(jsUrl, playerjs, extractFunctions, noDecrypts, cod
+@@ -12329,7 +12337,7 @@ function getVirtualizedPlayer(jsUrl, playerjs, extractFunctions, noDecrypts, cod
  				}
  				if(IS_TESTING)
  					console.log("decryptSig", sig);
@@ -185,7 +262,7 @@ index b1a086a..7ea5ecc 100644
  			} catch(ex) {
  				log("decryptSig fallback to passthrough: " + ex);
  				return sig;
-@@ -12347,7 +12325,7 @@ function getVirtualizedPlayer(jsUrl, playerjs, extractFunctions, noDecrypts, cod
+@@ -12347,7 +12355,7 @@ function getVirtualizedPlayer(jsUrl, playerjs, extractFunctions, noDecrypts, cod
  			}
  			if(IS_TESTING)
  				console.log("decryptN", nParam);
@@ -194,3 +271,6 @@ index b1a086a..7ea5ecc 100644
  		}
  	}
  
+-- 
+2.45.1.windows.1
+
