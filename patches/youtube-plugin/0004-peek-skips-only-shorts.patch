@@ -1,0 +1,48 @@
+From 34a0219b33edb1112fd2a5a789d29cb759b1c590 Mon Sep 17 00:00:00 2001
+From: Justus Wingert <justus@abi007.info>
+Date: Thu, 24 Dec 2026 06:09:02 +0100
+Subject: [PATCH] Peek channel keeps its videos and skips only the shorts
+
+FUTO's 384 skips shorts in peekChannelContents with
+if(videoUrl.indexOf("/shorts/")), which is true for every entry: indexOf
+is -1 for a video that is not a short and the position for one that is.
+So peek returned no videos at all: with the plugin setting "Only Use
+Channel RSS Feeds" the channel pages and subscriptions come up empty, and
+with the app's peek subscription setting the peek finds nothing new.
+Now only links containing /shorts/ are skipped.
+---
+ YoutubeConfig.json | 3 ++-
+ YoutubeScript.js   | 3 ++-
+ 2 files changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/YoutubeConfig.json b/YoutubeConfig.json
+index e4967e8..4c09228 100644
+--- a/YoutubeConfig.json
++++ b/YoutubeConfig.json
+@@ -513,7 +513,8 @@
+ 
+ 	"changelog": {
+         "385": [
+-            "Fix (Grayjay fork): recommendations under the playing video show their age when signed in, and their views when signed out"
++            "Fix (Grayjay fork): recommendations under the playing video show their age when signed in, and their views when signed out",
++            "Fix (Grayjay fork): peek channel and RSS-only channels list their videos again (384 skipped every video, not only shorts)"
+         ],
+         "384": [
+             "Improvement: Peek channel now filters shorts out by default",
+diff --git a/YoutubeScript.js b/YoutubeScript.js
+index 6ecbd6b..269fc8e 100644
+--- a/YoutubeScript.js
++++ b/YoutubeScript.js
+@@ -4015,7 +4015,8 @@ source.peekChannelContents = function(url, type, allowChannelFetch) {
+ 			statistics = findTag(community, "media:statistics");
+ 
+ 		let videoUrl = entry.children.find(x=>x.name == "link").attributes["href"];
+-		if(videoUrl.indexOf("/shorts/"))
++		//indexOf is -1 (truthy) for every video that is not a short: skip only the shorts
++		if(videoUrl.indexOf("/shorts/") >= 0)
+ 			continue;
+ 
+ 		let dateToUse = 0;
+-- 
+2.45.1.windows.1
+
