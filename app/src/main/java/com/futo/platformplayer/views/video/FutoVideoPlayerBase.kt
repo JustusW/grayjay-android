@@ -166,6 +166,7 @@ abstract class FutoVideoPlayerBase : RelativeLayout {
         val error = player.playerError ?: return@Runnable;
         player.pause();
         onPlaybackError.emit(error);
+        onRecoveryFailed.emit(error); //fork: recovery-error
     };
     private var _liveResumeTime_ms: Long? = null;
     val isWaitingForConnection: Boolean get() = exoPlayer?.isWaitingForConnection ?: false;
@@ -190,6 +191,8 @@ abstract class FutoVideoPlayerBase : RelativeLayout {
     val onPositionDiscontinuity = Event1<Long>();
     val onDatasourceError = Event1<Throwable>();
     val onPlaybackError = Event1<PlaybackException>();
+    //fork: recovery-error - connection lost and the automatic resume has given up (time limit or retries used up)
+    val onRecoveryFailed = Event1<PlaybackException>();
 
     val onWaitingForConnectionChanged = Event1<Boolean>();
 
@@ -304,6 +307,8 @@ abstract class FutoVideoPlayerBase : RelativeLayout {
             Logger.i(TAG, "onConnectionAvailable shouldRestartPlayback = $shouldRestartPlayback, position = $position, duration = $duration");
             if (shouldRestartPlayback)
                 recoverPlayback();
+            else if (isWaitingForConnection)
+                _recoverExpiredRunnable.run(); //fork: recovery-error - limit passed while the phone slept (its timer didn't run)
         };
     }
 
@@ -1251,7 +1256,15 @@ abstract class FutoVideoPlayerBase : RelativeLayout {
             return null;
         return player.currentTimeline.getWindow(player.currentMediaItemIndex, Timeline.Window()).takeIf { it.isLive && !it.isPlaceholder };
     }
+    //fork: recovery-error - the expiry timer stands still while the phone sleeps, so check when the app is back
+    fun checkRecoveryExpired() {
+        if (isWaitingForConnection && _recovery.remainingMs == 0L)
+            _recoverExpiredRunnable.run();
+    }
     protected fun cancelRecovery() {
+        //fork: recovery-lock - don't leave it to its timeout. Not in setWaitingForConnection(false): a running retry still needs it
+        if (_retryWakeLock.isHeld)
+            _retryWakeLock.release();
         removeCallbacks(_recoverRunnable);
         _recovery.reset();
         _liveResumeTime_ms = null;
@@ -1371,6 +1384,8 @@ abstract class FutoVideoPlayerBase : RelativeLayout {
             PlaybackException.ERROR_CODE_IO_UNSPECIFIED -> {
                 if (waitForConnection())
                     return;
+                if (exoPlayer?.player?.playWhenReady == true)
+                    onRecoveryFailed.emit(error); //fork: recovery-error
             }
         }
         onPlaybackError.emit(error);

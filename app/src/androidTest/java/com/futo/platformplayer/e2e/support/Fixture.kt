@@ -28,18 +28,28 @@ object Fixture {
     fun videoName(n: Int) = "Video %02d".format(n)
     fun videoUrl(n: Int) = VIDEO_URL_PREFIX + "%02d".format(n)
 
-    fun startMediaServer(target: Context, test: Context) {
+    fun startMediaServer(target: Context, test: Context, port: Int = 0) {
         val dir = File(target.cacheDir, "fixture").apply { mkdirs() }
         val clip = copyAsset(test, "fixture/clip60.mp4", File(dir, "clip60.mp4"))
         val thumb = copyAsset(test, "fixture/thumb.png", File(dir, "thumb.png"))
 
-        val s = ManagedHttpServer(0)
+        val s = ManagedHttpServer(port)
         s.start()
         s.addHandler(HttpFileHandler("GET", "/thumb.png", "image/png", thumb.absolutePath), true)
         for (n in 1..VIDEO_COUNT)
             s.addHandler(HttpFileHandler("GET", "/media/%02d.mp4".format(n), "video/mp4", clip.absolutePath), true)
         server = s
     }
+
+    private var suspendedPort = 0
+
+    /** The server goes away (connection refused) and can come back at the same address. */
+    fun suspendMediaServer() {
+        suspendedPort = server!!.port
+        server!!.stop()
+    }
+
+    fun resumeMediaServer(target: Context, test: Context) = startMediaServer(target, test, suspendedPort)
 
     fun stopMediaServer() {
         server?.stop()

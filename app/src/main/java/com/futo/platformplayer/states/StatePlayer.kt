@@ -96,7 +96,8 @@ class StatePlayer {
     val autoplayChanged = Event1<Boolean>()
     var loopVideo : Boolean = false;
 
-    val isPlaying: Boolean get() = _exoplayer?.player?.playWhenReady ?: false;
+    //fork: recovery-error - a player stopped by an error isn't playing (the notification offers Play), unless it waits to resume
+    val isPlaying: Boolean get() = _exoplayer?.let { it.player.playWhenReady && (it.player.playerError == null || it.isWaitingForConnection) } ?: false;
 
     //Queue
     //The queue order, which item is current, shuffle and repeat live in PlayQueue; this class adds the app's

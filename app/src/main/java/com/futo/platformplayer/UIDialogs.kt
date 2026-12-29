@@ -330,7 +330,7 @@ class UIDialogs {
                 }, UIDialogs.ActionStyle.PRIMARY)
             );
         }
-        fun showGeneralRetryErrorDialog(context: Context, msg: String, ex: Throwable? = null, retryAction: (() -> Unit)? = null, closeAction: (() -> Unit)? = null, mainFragment: MainFragment? = null) {
+        fun showGeneralRetryErrorDialog(context: Context, msg: String, ex: Throwable? = null, retryAction: (() -> Unit)? = null, closeAction: (() -> Unit)? = null, mainFragment: MainFragment? = null): AlertDialog { //fork: recovery-error returns the dialog
             val pluginConfig = if(ex is PluginException) ex.config else null;
             val pluginInfo = if(ex is PluginException)
                 "\nPlugin [${ex.config.name}]" else "";
@@ -340,7 +340,7 @@ class UIDialogs {
                 exMsg += "\n\nAn update is available"
 
             if(mainFragment != null && pluginConfig != null && pluginConfig is SourcePluginConfig && StatePlugins.instance.hasUpdateAvailable(pluginConfig))
-                showDialog(context,
+                return showDialog(context,
                     R.drawable.ic_error_pred,
                     "${msg}${pluginInfo}",
                     exMsg,
@@ -363,7 +363,7 @@ class UIDialogs {
                     }, UIDialogs.ActionStyle.PRIMARY)
                 );
             else
-                showDialog(context,
+                return showDialog(context,
                     R.drawable.ic_error_pred,
                     "${msg}${pluginInfo}",
                     exMsg,

@@ -36,6 +36,7 @@ import android.widget.TextView
 import androidx.compose.ui.text.toLowerCase
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.TrackGroup
@@ -669,6 +670,7 @@ class VideoDetailView : ConstraintLayout {
             nextVideo();
         };
         _player.onDatasourceError.subscribe(::onDataSourceError);
+        _player.onRecoveryFailed.subscribe(::onRecoveryFailed); //fork: recovery-error
         _player.onNext.subscribe { nextVideo(true, true, true) };
         _player.onPrevious.subscribe { prevVideo(true) };
         _cast.onPrevious.subscribe { prevVideo(true) };
@@ -697,6 +699,7 @@ class VideoDetailView : ConstraintLayout {
                 handlePlayChanged(it);
             }
             if (!it) com.futo.platformplayer.subfeed.SubfeedBridge.instance.onPlaybackPaused(); //fork: subfeed
+            if (it) _recoveryErrorDialog?.dismiss(); //fork: recovery-error
             //fork: queue-persist
             if (it) _restoredWaiting = false;
             else StatePlayer.instance.savePlaybackPosition();
@@ -1205,6 +1208,7 @@ class VideoDetailView : ConstraintLayout {
             _player.fitHeight();
 
         _player.updateRotateLock();
+        checkRecoveryFailed(); //fork: recovery-error
     }
     fun onPause() {
         Logger.v(TAG, "onPause");
@@ -2280,6 +2284,26 @@ class VideoDetailView : ConstraintLayout {
 
     private var _didTriggerDatasourceErrorCount = 0;
     private var _didTriggerDatasourceError = false;
+    //fork: recovery-error - the automatic resume gave up: the usual load error dialog; Retry goes on where it stopped
+    private var _recoveryErrorDialog: android.app.AlertDialog? = null;
+    private var _recoveryFailure: PlaybackException? = null;
+    private fun onRecoveryFailed(exception: PlaybackException) {
+        _recoveryFailure = exception;
+        if (_onPauseCalled || StateCasting.instance.activeDevice != null)
+            return; //In the background: onResume shows it if the error is still there
+        _recoveryErrorDialog?.dismiss();
+        _recoveryErrorDialog = UIDialogs.showGeneralRetryErrorDialog(context, context.getString(R.string.failed_to_load_media), exception, {
+            if (_player.exoPlayer?.player?.playerError != null)
+                handlePlay();
+        });
+    }
+    private fun checkRecoveryFailed() {
+        _player.checkRecoveryExpired();
+        val failure = _recoveryFailure ?: return;
+        if (_player.exoPlayer?.player?.playerError === failure && _recoveryErrorDialog?.isShowing != true)
+            onRecoveryFailed(failure);
+    }
+
     private fun onDataSourceError(exception: Throwable) {
         Logger.e(TAG, "onDataSourceError", exception);
         if(exception.cause != null && exception.cause is HttpDataSource.InvalidResponseCodeException && (exception.cause!! as HttpDataSource.InvalidResponseCodeException).responseCode == 403) {
