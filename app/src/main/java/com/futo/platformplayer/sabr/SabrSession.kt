@@ -102,6 +102,7 @@ class SabrSession(
     @Volatile private var playbackCookie: ByteString? = null
     @Volatile private var backoffUntilMs = 0L
     @Volatile private var serverBackoffUntilMs = 0L
+    @Volatile private var serverBackoffWhileBuffered = false
     @Volatile private var errorBackoffUntilMs = 0L
     @Volatile private var consecutiveErrors = 0
     @Volatile private var backoffNotified = false
@@ -377,6 +378,7 @@ class SabrSession(
             videoDemand?.let { videoDemand = Demand(it.format, fromUs, it.owner, it.alternates) }
             audioDemand?.let { audioDemand = Demand(it.format, fromUs, it.owner, it.alternates) }
 
+            if (serverBackoffWhileBuffered) serverBackoffUntilMs = 0
             backoffUntilMs = maxOf(serverBackoffUntilMs, errorBackoffUntilMs)
             aborting = true
             try { currentCall?.cancel() } catch (_: Throwable) {}
@@ -613,6 +615,8 @@ class SabrSession(
         if (endSegment <= 0) return false
 
         val fromUs = demandFromUs(format)
+        val endMs = formatInitialization[format.key]?.endTimeMs ?: 0
+        if (endMs > 0 && fromUs >= endMs * 1000) return true
         if (bufferFor(format).lastCompletedSequence(fromUs) >= endSegment) {
             formatComplete[format.key] = true
             return true
@@ -889,8 +893,8 @@ class SabrSession(
             val minScale = metadata.minSeekableTimescale
             val maxScale = metadata.maxSeekableTimescale
             if (minScale <= 0 || maxScale <= 0) return
-            val windowStartUs = metadata.minSeekableTimeTicks * 1_000_000L / minScale
-            val windowEndUs = metadata.maxSeekableTimeTicks * 1_000_000L / maxScale
+            val windowStartUs = ticksToUs(metadata.minSeekableTimeTicks, minScale)
+            val windowEndUs = ticksToUs(metadata.maxSeekableTimeTicks, maxScale)
             if (seekToUs < windowStartUs || seekToUs > windowEndUs + SABR_SEEK_SLACK_US) {
                 liveLog("Ignoring SabrSeek to ${seekToUs / 1000}ms: outside the seekable window " +
                     "${windowStartUs / 1000}..${windowEndUs / 1000}ms")
@@ -902,10 +906,6 @@ class SabrSession(
         lastSabrSeekUs = seekToUs
 
         synchronized(pumpLock) {
-            if (adCuepoints.isNotEmpty()) {
-                sabrLog("Dropping ${adCuepoints.size} cuepoint(s) across a server seek")
-                adCuepoints.clear()
-            }
             seekPendingUs = seekToUs
             playbackPositionUs = seekToUs
             videoDemand?.let { videoDemand = Demand(it.format, seekToUs, it.owner, it.alternates) }
@@ -927,10 +927,9 @@ class SabrSession(
                 continue
             }
 
-            val endMs = info.timeRange?.takeIf { it.timescale > 0 }?.let {
-                (it.startTicks + it.durationTicks) * 1000 / it.timescale
+            val expiryMs = info.timeRange?.takeIf { it.timescale > 0 }?.let {
+                ticksToUs(it.startTicks, it.timescale) / 1000 + ((cuepoint.durationSec - cuepoint.offsetSec) * 1000).toLong()
             } ?: 0
-            val expiryMs = maxOf(endMs, (cuepoint.offsetSec + cuepoint.durationSec).toLong() * 1000)
 
             if (adCuepoints.put(id, expiryMs) == null) {
                 sabrLog("Cuepoint $id (${cuepoint.type}, ${cuepoint.event}, ${cuepoint.durationSec}s)")
@@ -1034,7 +1033,7 @@ class SabrSession(
                                 "maxSeekable=${metadata.maxSeekableTimeTicks}/${metadata.maxSeekableTimescale} (${"%.1f".format(maxS)}s)")
 
                             if (!mediaBaseSet && metadata.minSeekableTimescale > 0) {
-                                mediaBaseUs = metadata.minSeekableTimeTicks * 1_000_000L / metadata.minSeekableTimescale
+                                mediaBaseUs = ticksToUs(metadata.minSeekableTimeTicks, metadata.minSeekableTimescale)
                                 mediaBaseSet = true
                                 liveLog("mediaBaseUs=${mediaBaseUs / 1000}ms (head ${metadata.headSequenceTimeMs}ms)")
                             }
@@ -1083,7 +1082,7 @@ class SabrSession(
                     UmpPartType.SABR_SEEK -> {
                         val seek = com.futo.platformplayer.sabr.proto.SabrSeek.parseFrom(part.data)
                         val scale = seek.seekMediaTimescale
-                        seekToUs = if (scale > 0) seek.seekMediaTime * 1_000_000L / scale else null
+                        seekToUs = if (scale > 0) ticksToUs(seek.seekMediaTime, scale) else null
                         liveLog("SabrSeek to ${seek.seekMediaTime}/$scale (${(seekToUs ?: 0) / 1000}ms) " +
                             "source=${seekSourceName(seek.seekSource)}")
                     }
@@ -1248,6 +1247,7 @@ class SabrSession(
             sabrLog("SERVER BACKOFF ${policy.backoffTimeMs}ms at rn=${requestNumber.get()} " +
                 "sentContexts=${activeSabrContexts.sorted()} heldContexts=${sabrContexts.keys.sorted()} " +
                 "cookie=${playbackCookie?.size() ?: 0}b poTokenBytes=${resolvePoToken()?.size() ?: 0}")
+            serverBackoffWhileBuffered = !starved()
             serverBackoffUntilMs = System.currentTimeMillis() + policy.backoffTimeMs
             backoffUntilMs = maxOf(backoffUntilMs, serverBackoffUntilMs)
         }
@@ -1361,8 +1361,8 @@ class SabrSession(
         val maxScale = lm.maxSeekableTimescale
         if (minScale <= 0 || maxScale <= 0) return
 
-        val windowStartUs = lm.minSeekableTimeTicks * 1_000_000L / minScale
-        val windowEndUs = lm.maxSeekableTimeTicks * 1_000_000L / maxScale
+        val windowStartUs = ticksToUs(lm.minSeekableTimeTicks, minScale)
+        val windowEndUs = ticksToUs(lm.maxSeekableTimeTicks, maxScale)
         val position = playbackPositionUs
 
         if (position < windowStartUs) {
@@ -1443,7 +1443,7 @@ class SabrSession(
 
         private const val MICROS_PER_SECOND = 1_000_000L
 
-        private fun ticksToUs(ticks: Long, timescale: Int): Long =
+        internal fun ticksToUs(ticks: Long, timescale: Int): Long =
             ticks / timescale * MICROS_PER_SECOND + (ticks % timescale) * MICROS_PER_SECOND / timescale
 
         private fun usToTicks(us: Long, timescale: Int): Long =
